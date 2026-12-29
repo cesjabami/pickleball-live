@@ -263,6 +263,9 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
 .bell h3, .bell p { margin:0; } .pro .bell h3 { color:#1c2733; } .bell .row { margin:0; flex-wrap:wrap; } .bell select { min-height:44px; min-width:180px; max-width:100%; color:#1c2733; } .bell button { min-height:44px; }
 .callme { text-align:center; padding:10px 0; } .callme h2 { font-size:clamp(40px,12vw,64px); line-height:1.05; margin:8px 0; color:var(--green); } .callme p { font-size:19px; margin:6px 0; }
 @media (max-width:600px) { .bell .row, .bell select, .bell .main { width:100%; } }
+.pro .scan { justify-content:center; flex-wrap:wrap; gap:20px 50px; color:#fff; } .pro .scan .qr { width:min(320px,78vw); } .pro .scan li { font-size:20px; }
+@media (max-width:700px) { .scan h2 { font-size:38px; } .scan { padding:16px 4px; } }
+@media (min-width:1000px) and (orientation:landscape) { .display nav button { min-height:58px; font-size:22px; font-weight:600; } .display nav button[aria-current], .display nav button[aria-current]:hover:not(:disabled) { color:#0c2b44; font-weight:700; background:none; } }
 </style>
 
 </head>
@@ -284,7 +287,11 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
 (function () {
   var API = 'https://script.google.com/macros/s/AKfycbyhKaKk53F2bXlMtcKWxlHrCrFK3l6lyVW_wwxIsb6BuRQ475C8bRXhOtT-uU18Gr69/exec';
   var view = (location.search.match(/[?&]view=(\w+)/) || [])[1];
-  document.body.dataset.mode = view === 'display' ? 'display' : view === 'staff' ? '' : 'watch';
+  // One link for everyone: a TV or computer gets the large display, a phone or tablet gets the player page
+  var large = window.matchMedia('(min-width:1200px) and (orientation:landscape)');
+  document.body.dataset.mode = view === 'staff' ? '' : view === 'display' || large.matches ? 'display' : 'watch';
+  document.body.dataset.web = '1';
+  if (view !== 'staff' && view !== 'display' && large.addEventListener) large.addEventListener('change', function () { location.reload(); });
   document.body.dataset.url = location.origin + location.pathname.replace(/index\.html$/, '');
   function send(name, args, ok, no) {
     var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort(); }, 45000);
@@ -330,12 +337,13 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       // Every device counts down on the server's clock, so the buzzer sounds together. The quickest answer gives the best reading.
       var trip = Date.now() - sent; if (r.now && trip <= quick * 1.2) { quick = Math.min(quick, trip); skew = r.now - sent - trip / 2; }
       if (at === writes && !busy && r.state) take(r.state);
+      fresh = Date.now();
       sync(watch ? 'Live. This page updates by itself.' : 'Live');
     }).catch(function (e) {
       sync(S ? 'Not connected. Showing the last update. Trying again.' : (e && e.message) || 'Could not load. Trying again.', true);
-    }).then(function () { clearTimeout(timer); timer = setTimeout(poll, display ? 2500 : me || member ? 3000 : watch && remember('alert') ? 7000 : 10000 + Math.random() * 4000); });
+    }).then(function () { clearTimeout(timer); timer = setTimeout(poll, display ? 2500 : me || member ? 3000 : 5000 + Math.random() * 2000); });
   }
-  var skew = 0, quick = 60000;
+  var skew = 0, quick = 60000, fresh = Date.now(); // fresh = the last answer. A phone that was away does not replay old moments
   function clock() { return Date.now() + skew; }
   function warming(m, t) { return m.status === 'Ongoing' && m.warmUntil > (t || clock()); }
   function left(until) { var s = Math.max(0, Math.ceil((until - clock()) / 1000)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
@@ -348,7 +356,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     var before = S, begun = before && before.matches.length === state.matches.length ? state.matches.filter(function (m, i) { var o = before.matches[i]; return (warming(o) || (o.status === 'Upcoming' && +state.settings.WarmupMinutes)) && m.status === 'Ongoing' && !warming(m); }) : [];
     S = state;
     Object.keys(drafts).forEach(function (id) { var m = match(id); if (!m || m.teamA + m.teamB !== drafts[id].teams) delete drafts[id]; });
-    if (drag) waiting = true; else { render(); if (display && before) celebrate(before, state); else if (begun.length) buzzHere(begun); if (!display && before) flash(before, state); if (watch && before) callMe(before, state); } }
+    if (drag) waiting = true; else { render(); if (only && before && Date.now() - fresh < 45000) celebrate(before, state); else if (begun.length) buzzHere(begun); if (!display && before) flash(before, state); if (watch && before) callMe(before, state); } }
   function flash(a, b) { // light up what just changed, on the organizer and spectator pages
     var old = {}; a.matches.forEach(function (m) { old[m.id] = m; });
     b.matches.forEach(function (m) {
@@ -522,7 +530,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       var warms = ms.filter(function (m) { return warming(m); }), warm = warms.length && !ms.some(function (m) { return m.status === 'Ongoing' && !warming(m); });
       var h = '<div class="top"><h2 id="now"' + (display && !warm && ms.some(function (m) { return m.status === 'Ongoing'; }) ? ' class="glass hot"><canvas class="trail" width="520" height="110" aria-hidden="true"></canvas>' : warm ? ' class="glass warmup">' : '>') + '<span>' + (warm ? 'Warm-up: ' + roundName(cur) + ' ' + timer1(warms[0]) : 'Now: ' + roundName(cur)) + '</span></h2>', courts = ready(cur).map(function (m) { return m.court; }).join(', ');
       var acts = '';
-      if (org() && warms.length) acts += '<button type="button" data-buzz="1">Buzzer here: ' + (remember('buzzer') === 'off' ? 'Off' : 'On') + '</button><button type="button" data-skip="' + cur + '">Skip warm-up</button>';
+      if (org() && warms.length) acts += '<button type="button" data-skip="' + cur + '">Skip warm-up</button>';
       if (org() && courts) acts += '<button type="button" data-callround="' + cur + '">Call ' + roundName(cur) + '</button><button class="main" type="button" data-round="' + cur + '">Start on ' + (ready(cur).length === 1 ? 'Court ' : 'Courts ') + esc(courts) + '</button>';
       if (acts) h += '<div class="row">' + acts + '</div>';
       else if (!display) h += '<span class="mute">' + (ms.length - left) + ' of ' + ms.length + (watch ? ' finished' : ' confirmed') + '</span>';
@@ -572,7 +580,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
           return '<div class="trow"><span class="num">' + (i + 1) + '</span><input id="tn-' + i + '" data-tn="' + i + '" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Team name" aria-label="Team ' + (i + 1) + '" value="' + esc(t.name) + '"><span class="at">' + esc(at) + '</span><button type="button" class="x" data-rm="' + i + '" aria-label="Remove row ' + (i + 1) + '">Remove</button></div>';
         }).join('') + '</div><div class="row"><button class="main" type="button" data-names="1">Save team names</button><button type="button" data-addrow="1">Add a row</button><button type="button" data-paste="1">Paste a list</button><span class="mute" id="unsaved"></span></div></section>' +
         '<section class="panel"><h2>Settings</h2><div class="fields">' + f('TournamentName', 'Tournament name', 'Shown at the top of the page', 'maxlength="60"') + f('StartTime', 'Planned start of Match 1', 'For the plan above and the spreadsheet', 'type="time"') + f('MinutesPerMatch', 'Planned minutes between pool matches', 'For the plan above. Leave blank for automatic', 'inputmode="numeric"') + f('PoolPoints', 'Points to win a pool match', 'Used to warn about unusual scores', 'inputmode="numeric"') + f('KnockoutPoints', 'Points to win a Top 8 match', 'Used to warn about unusual scores', 'inputmode="numeric"') +
-        pickList('DisplayColor', 'Color of all pages', 'The TV and the other pages change a few seconds after you save', Object.keys(THEMES)) + pickList('DisplayLayout', 'Player display layout', 'Broadcast = TV style. Scoreboard = largest scores. Cards = four across', ['Broadcast', 'Scoreboard', 'Cards']) + f('WarmupMinutes', 'Warm-up before each match', 'Minutes from Start to the buzzer. 0 = no warm-up', 'inputmode="numeric"') + f('PublicLink', 'Web app link', 'For the QR code. Leave blank unless the QR code opens the wrong page', 'inputmode="url" placeholder="Found automatically"') + '</div><button class="main" type="button" data-settings="1">Save settings</button><p class="mute" style="margin-top:20px">The codes of Organizers 1 to 4 are in the Access sheet of the spreadsheet.</p></section>' +
+        pickList('DisplayColor', 'Color of all pages', 'The TV and the other pages change a few seconds after you save', Object.keys(THEMES)) + pickList('DisplayLayout', 'Player display layout', 'Broadcast = TV style. Scoreboard = largest scores. Cards = four across', ['Broadcast', 'Scoreboard', 'Cards']) + f('WarmupMinutes', 'Warm-up before each match', 'Minutes from Start to the official start. 0 = no warm-up', 'inputmode="numeric"') + f('PublicLink', 'Web app link', 'For the QR code. Leave blank unless the QR code opens the wrong page', 'inputmode="url" placeholder="Found automatically"') + '</div><button class="main" type="button" data-settings="1">Save settings</button><p class="mute" style="margin-top:20px">The codes of Organizers 1 to 4 are in the Access sheet of the spreadsheet.</p></section>' +
         '<section class="danger"><div><h3>Reset Tournament</h3><p class="mute">Clears all teams, slots, scores and results so you can start again. This cannot be undone.</p></div><button class="warn" type="button" data-reset="1">Reset Tournament</button></section>';
     }
   };
@@ -616,7 +624,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     theme(false);
     var list = PAGES.slice();
     if (main()) list.unshift(['setup', 'Setup'], ['draw', 'Draw']);
-    if (watch) list.splice(1, 0, ['list', 'Schedule']);
+    if (watch) { list.splice(1, 0, ['list', 'Schedule']); if (code()) list.push(['scan', 'QR code']); }
     if (!list.some(function (t) { return t[0] === tab; })) tab = 'live';
     if (!S.matches.length && main()) tab = 'setup';
     $('#title').textContent = document.title = S.settings.TournamentName;
@@ -687,7 +695,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     k = pages()[page][0];
     $('#who').innerHTML = playing() + (only ? '' : '<button type="button" data-hide="1">Close</button>');
     // On a TV these are labels only. On a phone they are links between pages.
-    $('#tabs').innerHTML = pages().map(function (t, i) { return small ? '<button type="button" data-page="' + i + '"' + (i === page ? ' aria-current="page"' : '') + '>' + t[1] + '</button>' : '<span' + (i === page ? ' class="on"' : '') + '>' + t[1] + '</span>'; }).join('');
+    $('#tabs').innerHTML = pages().map(function (t, i) { return small || web ? '<button type="button" data-page="' + i + '"' + (i === page ? ' aria-current="page"' : '') + '>' + t[1] + '</button>' : '<span' + (i === page ? ' class="on"' : '') + '>' + t[1] + '</span>'; }).join('');
     $('#view').innerHTML = '<div id="fit" class="' + (k === 'live' ? 'live' : '') + (moved ? ' enter' : '') + '">' + (!S.matches.length ? '<div class="finish"><h2>The tournament will begin soon</h2></div>' + (tv() ? views.scan() : '') : views[k] ? views[k]() : views.pool(k)) + '</div>';
     render.tab = null;
     hint();
@@ -727,15 +735,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     var newRound = current(null, a) !== current(null, b), many = function (l) { return l.map(place).join('   '); };
     var title = function (l) { return l.every(function (m) { return m.round === l[0].round; }) ? roundName(l[0].round) : l.length + ' matches'; };
     if (called.length) banners.push({ kind: 'call', small: 'Players, please go to your court', big: title(called), note: 'Starts at ' + called[0].startAt }); if (called.length && sounds()) chime(audio, audio.currentTime + 0.02);
-    if (warm.length) { banners.push({ kind: 'warm', small: 'Warm-up. The match starts at the buzzer', big: title(warm), note: many(warm) }); if (sounds()) beep(audio, audio.currentTime, 620, 0.5); }
-    if (started.length && +b.settings.WarmupMinutes) official(started);
-    else if (started.length) {
-      var name1 = title(started), all = b.matches.filter(function (m) { return m.round === started[0].round && m.status === 'Ongoing'; }), info = all.length === 1 ? name(all[0].teamA) + ' vs ' + name(all[0].teamB) : many(all);
-      // Two organizers often start the same match number seconds apart: update the announcement instead of repeating it.
-      var same = [shown].concat(banners).filter(function (x) { return x && x.kind === 'start' && x.big === name1; })[0];
-      if (same) { same.note = info; if (same === shown && $('#fx .note2')) $('#fx .note2').textContent = info; }
-      else banners.push({ kind: 'start', small: 'The match has officially started', big: name1, note: info });
-    }
+    if (started.length) official(started);
     won.forEach(function (m) {
       var last = m.id === 'FINAL', hi = Math.max(m.scoreA, m.scoreB), lo = Math.min(m.scoreA, m.scoreB);
       banners.push({ kind: last ? 'champion' : 'win', small: last ? 'Champion' : full(m) + ' winner', big: name(m.winner), note: hi + ' - ' + lo + (last ? '' : m.id === 'THIRD' ? '   3rd place' : '   Advances to ' + short(m, true).replace('QF', 'Quarterfinal').replace('SF', 'Semifinal')) });
@@ -872,7 +872,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     var id = remember('team'); if (!remember('alert') || !id || a.matches.length !== b.matches.length) return;
     b.matches.forEach(function (m, i) {
       var o = a.matches[i]; if (o.id !== m.id || (m.teamA !== id && m.teamB !== id)) return;
-      var call = m.status === 'Upcoming' && m.startAt && (o.startAt !== m.startAt || o.court !== m.court || o.status !== 'Upcoming'), go = o.status === 'Upcoming' && m.status === 'Ongoing';
+      var call = m.status === 'Upcoming' && m.startAt && (o.startAt !== m.startAt || o.court !== m.court || o.status !== 'Upcoming'), go = o.status === 'Upcoming' && m.status === 'Ongoing' && !o.startAt;
       if (call || go) ring(m, go);
       else if (ringing === m.id && ((m.status === 'Upcoming' && !m.startAt) || m.status === 'Completed')) hush();
     });
@@ -890,38 +890,25 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     })();
   }
   function buzzHere(list) { // the organizer's own device, for the matches of their table
-    if (org() && remember('buzzer') !== 'off' && list.some(function (m) { return mine(m.pool); })) { if (audio && audio.state === 'running') buzzer(audio, audio.currentTime + 0.02); toast('Buzzer! The match has started.'); }
+    if (org() && list.some(function (m) { return mine(m.pool); })) toast('The match has started.');
   }
 
   /* ---------- Warm-up, countdown and the official start ---------- */
   var hold = false, lastTick = 0, lastSecond = 0;
-  function big(text, cls) { var e = $('#fx'); e.innerHTML = '<div class="shade still"></div><div class="count ' + (cls || '') + '"><p>' + (cls ? 'Match starts now' : 'Match starts in') + '</p><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92"/><circle class="ring" cx="100" cy="100" r="92" pathLength="100"/></svg><b>' + text + '</b></div>'; }
   function clearFx() { clearTimeout(showing); showing = 0; shown = null; $('#fx').innerHTML = ''; }
-  function official(list) { // GO, the buzzer, then the race announcement
-    hold = true; clearFx(); big('GO!', 'go1'); if (sounds()) buzzer(audio, audio.currentTime + 0.01);
-    setTimeout(function () {
-      if (!display) { hold = false; return; }
-      hold = false; clearFx();
-      var one = list.length === 1, same = list.every(function (m) { return m.round === list[0].round; });
-      banners.unshift({ kind: 'start', small: 'The match has officially started', big: same ? roundName(list[0].round) : list.length + ' matches', note: one ? name(list[0].teamA) + ' vs ' + name(list[0].teamB) : list.map(place).join('   ') });
-      renderDisplay(); banner();
-    }, 1500);
+  function official(list) { // the race announcement. Two tables often start the same match seconds apart: update it instead of repeating it
+    var one = roundName(list[0].round), what = list.every(function (m) { return m.round === list[0].round; }) ? one : list.length + ' matches';
+    var all = S.matches.filter(function (m) { return m.round === list[0].round && m.status === 'Ongoing' && !warming(m); }), info = all.length === 1 ? name(all[0].teamA) + ' vs ' + name(all[0].teamB) : all.map(place).join('   ');
+    var same = [shown].concat(banners).filter(function (x) { return x && x.kind === 'start' && x.big === what; })[0];
+    if (same) { same.note = info; if (same === shown && $('#fx .note2')) $('#fx .note2').textContent = info; }
+    else banners.push({ kind: 'start', small: 'The match has officially started', big: what, note: info });
   }
   setInterval(function () {
     if (!S) return;
     var t = clock(), was = lastTick || t, next = 0, over = []; lastTick = t;
     document.querySelectorAll('[data-until]').forEach(function (e) { var x = left(+e.dataset.until); if (e.textContent !== x) e.textContent = x; });
     S.matches.forEach(function (m) { if (m.status !== 'Ongoing' || !m.warmUntil) return; if (m.warmUntil > t) next = next ? Math.min(next, m.warmUntil) : m.warmUntil; else if (m.warmUntil > was && t - m.warmUntil < 5000) over.push(m); });
-    if (over.length) {
-      if (display) official(over); else { if (drag) waiting = true; else render(); buzzHere(over); }
-    } else if (display && next && next - t <= 10000) {
-      var n = Math.ceil((next - t) / 1000);
-      if (n !== lastSecond) {
-        if (!hold) { hold = true; clearFx(); if (tv() && page) { page = half = 0; renderDisplay(true); } }
-        lastSecond = n; big(n); if (sounds()) beep(audio, audio.currentTime, n > 3 ? 660 : 990);
-      }
-    } else if (hold && lastSecond && !$('.go1')) { hold = false; clearFx(); banner(); } // the warm-up was stopped during the countdown
-    if (!next || next - t > 10000) lastSecond = 0;
+    if (over.length) { if (drag) waiting = true; else render(); if (only) { official(over); banner(); } else buzzHere(over); }
   }, 100);
   function raceSound(c, t) {
     var out = c.createGain(), comp = c.createDynamicsCompressor(), post = c.createGain(), n = c.sampleRate * 2, noise = c.createBuffer(1, n, c.sampleRate), d = noise.getChannelData(0), i;
@@ -962,10 +949,11 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       $('#fx').innerHTML = '<div class="shade"></div><canvas class="race" width="1280" height="720" aria-hidden="true"></canvas><div class="glass announce"><p>' + esc(b.small) + '</p><h2 class="hot"><canvas class="trail" width="900" height="190" aria-hidden="true"></canvas><span>Now: ' + esc(b.big) + '</span></h2><p class="note2">' + esc(b.note) + '</p></div><div class="flash"></div>';
       race($('#fx .race')); trail($('#fx .trail'), 14);
       document.body.classList.remove('quake'); void document.body.offsetWidth; document.body.classList.add('quake');
-      if (audio && audio.state === 'running' && !muted && tv()) raceSound(audio, audio.currentTime + 0.02);
+      if (audio && audio.state === 'running' && !muted && (tv() || (watch && alertOn() && S.matches.some(function (m) { var id = remember('team'); return m.status === 'Ongoing' && roundName(m.round) === b.big && (m.teamA === id || m.teamB === id); })))) raceSound(audio, audio.currentTime + 0.02);
     } else $('#fx').innerHTML = '<div class="shade"></div>' + bits + '<div class="banner ' + b.kind + '"><i class="ball bounce" aria-hidden="true"></i><p>' + esc(b.small) + '</p><h2>' + esc(b.big) + '</h2><p class="note2">' + esc(b.note) + '</p></div>';
     showing = setTimeout(function () { $('#fx').innerHTML = ''; showing = 0; shown = null; banner(); }, b.kind === 'champion' ? 14000 : b.kind === 'start' ? 7500 : banners.length > 1 ? 3400 : 4600);
   }
+  if (watch) document.addEventListener('pointerdown', function () { if (showing) { clearFx(); banners = []; } }); // a tap closes the message
   function showDisplay(on) {
     display = on; unmark(); drafts = on ? {} : drafts;
     if (on) { member = me; me = null; page = 0; paused = false; rotate(); } else { me = member; clearTimeout(turn); clearTimeout(showing); showing = 0; shown = null; banners = []; $('#fx').innerHTML = ''; document.body.classList.remove('display'); theme(false); hold = false; if (audio) { audio.close(); audio = null; } }
@@ -1048,11 +1036,13 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     var path = ''; g.forEach(function (row, y) { row.forEach(function (on, x) { if (on) path += 'M' + (x + 4) + ' ' + (y + 4) + 'h1v1h-1z'; }); });
     return '<svg class="qr" viewBox="0 0 ' + (n + 8) + ' ' + (n + 8) + '" role="img" aria-label="QR code for the live matches page" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h' + (n + 8) + 'v' + (n + 8) + 'H0z"/><path d="' + path + '"/></svg>';
   }
-  function link(view) { var u = (S.settings.PublicLink || document.body.dataset.url || '').split(/[?#]/)[0]; return u && u + '?view=' + view; }
+  var web = !!document.body.dataset.web; // the GitHub page: one link that fits phones and the TV
+  function link(view) { var u = (S.settings.PublicLink || document.body.dataset.url || '').split(/[?#]/)[0]; if (u && web && view === 'live') return u; return u && u + '?view=' + view; }
   function code() { var u = link('live'); if (code.of !== u) { code.of = u; code.svg = u ? qr(u) : ''; } return code.svg; }
   function shareDialog() {
     var row = function (id, u) { return '<div class="copy"><input id="' + id + '" readonly value="' + esc(u) + '" aria-label="Link"><button type="button" data-copy="' + id + '">Copy</button><a href="' + esc(u) + '" target="_blank" rel="noopener">Open</a></div>'; };
     if (!link('live')) return dialog('<h2>Show the matches to others</h2><p>The web app link was not found. Open <b>Setup</b>, paste the link that ends in /exec into <b>Web app link</b>, and save the settings.</p>', [['Close', close, 'main']]);
+    if (web) return dialog('<h2>Show the matches to others</h2><p class="mute">One link for everyone. A phone shows the player page. A TV or computer shows the large display. Nobody can change anything there.</p>' + code() + row('l-live', link('live')), [['Print QR poster', poster], ['Close', close, 'main']]);
     dialog('<h2>Show the matches to others</h2><p class="mute">Both pages are view only and update by themselves. Nobody can sign in or change anything there.</p><h3>Phones of players and spectators</h3>' + code() + row('l-live', link('live')) + '<h3>TV or projector</h3>' + row('l-tv', link('display')), [['Print QR poster', poster], ['Close', close, 'main']]);
   }
   function poster() {
@@ -1138,7 +1128,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     else if (d.share) shareDialog();
     else if (d.copy) { var c = $('#' + d.copy); c.focus(); c.select(); t.textContent = document.execCommand('copy') ? 'Copied' : 'Press Ctrl+C'; }
     else if (d.hide) showDisplay(false);
-    else if (d.page) { page = +d.page; renderDisplay(true); }
+    else if (d.page) { page = +d.page; half = 0; renderDisplay(true); rotate(); }
     else if (d.reset) resetDialog();
     else if (d.callround) callDialog({ QF: 'the quarterfinals', SF: 'the semifinals', F: 'the final and 3rd place match' }[d.callround] || 'Match ' + d.callround.slice(1), { round: d.callround });
     else if (d.act === 'call') callDialog(full(m), { id: m.id, version: m.version });
