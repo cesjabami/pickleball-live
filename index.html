@@ -376,6 +376,13 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   function left(until) { var s = Math.max(0, Math.ceil((until - clock()) / 1000)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
   function timer1(m) { return '<time data-until="' + m.warmUntil + '">' + left(m.warmUntil) + '</time>'; }
   function sync(t, bad) { $('#sync').textContent = t; $('#sync').className = bad ? 'bad' : 'ok'; }
+  /* The phone keeps the name with the team it follows. If that name now belongs to another entry, it moves along.
+     A corrected spelling stays with the same team. A team that is gone is forgotten. */
+  function sameTeam() {
+    var id = remember('team'), n = remember('teamname'); if (!id || !S.teams.length) return;
+    var t = team(id), other = n && S.teams.filter(function (x) { return x.name.toLowerCase() === n.toLowerCase(); })[0];
+    if (other) { if (other.id !== id) remember('team', other.id); } else if (!t) { remember('team', null); remember('teamname', null); } else if (t.name !== n) remember('teamname', t.name);
+  }
   function take(state) {
     // Google leaves out empty values on the way here, so an empty score must be put back as "no score".
     state.matches.forEach(function (m) { if (m.scoreA == null) m.scoreA = null; if (m.scoreB == null) m.scoreB = null; });
@@ -386,6 +393,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     if (state.settings.TournamentName === 'Pickleball Tournament') state.settings.TournamentName = 'Share It Bistro Pickleball Community Tournament';
     var news = (state.moments || []).reduce(function (n, x) { return Math.max(n, x.n); }, 0), moved = false;
     if (display || watch) { if (news !== base) { base = news; if (before) held = Math.min(held, touched + 6000); } moved = autoTab(true); }
+    if (watch) sameTeam();
     drawShow(); // first, so the result is covered before the page is drawn
     if (drag) waiting = true; else { if (display) renderDisplay(moved); else { render(); if (moved) slideIn(); } if (!before) (state.moments || []).forEach(function (x) { seenN = Math.max(seenN, x.n); }); else if (only) { if (Date.now() - fresh < 45000) celebrate(before, state); moments(before); } if (!display && before) flash(before, state); } }
   /* ---------- The draw show ----------
@@ -726,7 +734,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     var courts = +setting('Courts') || 4, big = Math.ceil(n / 4), count = 2 * n - 12;
     var hm = /^\d\d:\d\d$/.test(setting('StartTime')) ? setting('StartTime').split(':') : [14, 0], end = /^\d\d:\d\d$/.test(setting('EndTime')) ? setting('EndTime').split(':') : [20, 0];
     var from = +hm[0] * 60 + +hm[1], limit = +end[0] * 60 + +end[1], at = function (t) { t = (from + t) % 1440; return (Math.floor(t / 60) % 12 || 12) + ':' + ('0' + t % 60).slice(-2) + (t < 720 ? ' AM' : ' PM'); };
-    var day = function (c) { var r = Math.max(2 * big - 3, Math.ceil(count / c)), g = +setting('MinutesPerMatch') || (r > 11 ? 15 : 20); return { rounds: r, gap: g, pools: r * g, end: r * g + 110 + 30 * Math.ceil(4 / c), top: 110 + 30 * Math.ceil(4 / c) }; };
+    var day = function (c) { var r = Math.max(2 * big - 3, Math.ceil(count / c)), g = +setting('MinutesPerMatch') || 25; return { rounds: r, gap: g, pools: r * g, end: r * g + 110 + 30 * Math.ceil(4 / c), top: 110 + 30 * Math.ceil(4 / c) }; };
     var d = day(courts), late = from + d.end - limit, fit = Math.floor((limit - from - d.top) / d.rounds);
     var h = '<b>' + n + ' teams on ' + courts + ' courts.</b> 4 pools of ' + (n % 4 ? Math.floor(n / 4) + ' or ' + big : big) + ' teams. ' + count + ' pool matches in ' + d.rounds + ' rounds, one round every ' + d.gap + ' minutes. Pools from ' + at(0) + ' to about ' + at(d.pools) + '. The final ends around <b>' + at(d.end) + '</b>.';
     if (late > 0) h += '<br><b class="late">This is ' + (late >= 60 ? Math.floor(late / 60) + ' h ' : '') + (late % 60 ? late % 60 + ' min ' : '') + 'after our planned finish.</b> ' + (fit >= 15 && fit < d.gap ? 'To fit, set Minutes per match to ' + fit + ', or start at ' + at(-late + 1440) + '.' : 'To fit, start at ' + at(-late + 1440) + (courts < 4 ? ', or use more courts' : '') + '.');
@@ -1214,11 +1222,12 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   function unusual(m, hi) {
     if (m.id === 'FINAL') return hi !== 2 ? 'The final is won with 2 games. Enter games won, not points.' : '';
     var t = +S.settings[m.pool === 'TOP' ? 'KnockoutPoints' : 'PoolPoints'];
-    return hi < t ? 'The winner has fewer than ' + t + ' points. Confirm only if time ran out.' : hi > t ? 'The winner has more than ' + t + ' points. Check the score.' : '';
+    var lo = Math.min(m.scoreA, m.scoreB); // first to t, and at least 2 points ahead
+    return hi < t ? 'The winner has fewer than ' + t + ' points. Check the score.' : hi - lo < 2 ? 'The winner must be 2 points ahead. Check the score.' : hi > t && hi - lo > 2 ? 'The game should have ended earlier, at ' + Math.max(t, lo + 2) + ' points. Check the score.' : '';
   }
   function review(id) {
     var m = match(id); if (!m || !scored(m)) return toast('Enter and save both scores first.', true);
-    if (m.scoreA === m.scoreB) return toast('The score is tied. Play one more point, then enter the final score.', true);
+    if (m.scoreA === m.scoreB) return toast('The score is tied. A team must win by 2 points.', true);
     var aw = m.scoreA > m.scoreB, line = function (k, w) { return '<div class="res' + (w ? ' win' : '') + '"><span>' + esc(name(m['team' + k])) + (w ? ' (winner)' : '') + '</span><b>' + m['score' + k] + '</b></div>'; }, u = unusual(m, Math.max(m.scoreA, m.scoreB));
     dialog('<h2>Confirm ' + esc(full(m)) + '?</h2>' + line('A', aw) + line('B', !aw) + (u ? '<p class="note">' + u + '</p>' : '') +
       '<p style="margin-top:12px"><b>' + esc(name(aw ? m.teamA : m.teamB)) + '</b> goes to: ' + esc(goes(m, true)) + '</p><p><b>' + esc(name(aw ? m.teamB : m.teamA)) + '</b> goes to: ' + esc(goes(m, false)) + '</p>', [
@@ -1297,7 +1306,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     if (!/^\d+$/.test(x.A) || !/^\d+$/.test(x.B)) { if (x.A !== '' || x.B !== '') return toast('Enter a whole number for each team.', true); }
     change('saveScore', { id: m.id, version: x.v, a: x.A, b: x.B }, function () { delete drafts[m.id]; }).then(function (ok) { if (!ok && match(m.id) && match(m.id).version !== x.v) x.v = match(m.id).version; });
   }
-  document.addEventListener('change', function (e) { if (e.target.id === 'find') { remember('team', e.target.value || null); render(); } });
+  document.addEventListener('change', function (e) { if (e.target.id === 'find') { remember('team', e.target.value || null); remember('teamname', e.target.value ? name(e.target.value) : null); render(); } });
   document.addEventListener('input', function (e) {
     var d = e.target.dataset; e.target.dataset.dirty = 1; if (/^set-/.test(e.target.id)) checkRows();
     if (d.tn) { var l = teamRows().slice(); l[+d.tn] = { id: l[+d.tn].id, name: e.target.value }; setRows(l); return checkRows(); }
