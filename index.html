@@ -1279,7 +1279,10 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     if (d.tab) { tab = d.tab; remember('tab', tab); unmark(); render(); window.scrollTo(0, 0); }
     else if (d.alert) setAlert(d.alert);
     else if (d.sound) { var was = audio && audio.state === 'running'; if (d.sound === 'off') muted = true; else { muted = false; if (audio) audio.resume().then(function () { chime(audio, audio.currentTime + 0.03); toast('Sound is on.'); }); } remember('mute', muted ? 1 : null); if (muted && audio && audio.master) audio.master.gain.value = 0; hint(); }
-    else if (d.hist) change(d.hist, { step: d.step });
+    else if (d.hist) {
+      var h = (S.history[me.key || me.pools || ''] || {})[d.hist], word = d.hist === 'undo' ? 'Undo' : 'Redo'; if (!h) return;
+      dialog('<h2>' + word + ' this one action?</h2><p class="note"><b>' + esc(h.action) + '</b></p><p class="mute">' + (d.hist === 'undo' ? 'This is the latest action. It may be from the other organizer, so please check first. Everything before it stays.' : 'This brings back the action that was undone.') + '</p>', [['Cancel', close], [word, function () { close(); change(d.hist, { step: h.step }); }, 'main']]);
+    }
     else if (d.show) showDisplay(true);
     else if (d.share) shareDialog();
     else if (d.copy) { var c = $('#' + d.copy); c.focus(); c.select(); t.textContent = document.execCommand('copy') ? 'Copied' : 'Press Ctrl+C'; }
