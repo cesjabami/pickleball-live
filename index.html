@@ -112,11 +112,11 @@ body.dragging { user-select:none; cursor:grabbing; }
 label.f { display:block; font-weight:600; margin:0 0 14px; } label.f span { display:block; font-weight:400; font-size:13px; color:var(--mute); }
 label.f input,label.f select,textarea { display:block; width:100%; border:1px solid var(--line); border-radius:6px; padding:9px 10px; margin-top:4px; background:#fff; font-size:16px; font-weight:400; }
 .rounds { padding:12px 16px 16px; } .rounds h4 { margin:14px 0 8px; font-size:15px; color:var(--mute); } .rounds h4:first-child { margin-top:2px; } .fold { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr)); gap:14px; align-items:start; } .fold + .fold { margin-top:14px; }
-.tight .mh { font-size:12px; gap:5px; padding:0 6px; } .tight .chip { font-size:11px; padding:0 6px; } .tight .court-btn { font-size:12px; padding:0; } .tight .side input, .tight .side output { width:40px; } .tight .grip { width:26px; padding:11px 7px; } .tight .act button { font-size:12px; padding:2px 4px; } .tight .act { padding:4px 6px 8px; }
+.tight .ound { display:none; } .tight .mh { font-size:12px; gap:5px; padding:0 6px; } .tight .chip { font-size:11px; padding:0 6px; } .tight .court-btn { font-size:12px; padding:0; } .tight .side input, .tight .side output { width:40px; } .tight .grip { width:26px; padding:11px 7px; } .tight .act button { font-size:12px; padding:2px 4px; } .tight .act { padding:4px 6px 8px; }
 dialog { border:1px solid var(--line); border-radius:8px; padding:20px; width:min(440px,calc(100vw - 32px)); color:var(--ink); } dialog::backdrop { background:rgba(20,30,40,.4); }
 dialog h2 { margin-bottom:10px; } .res { display:flex; justify-content:space-between; gap:12px; align-items:center; border-bottom:1px solid var(--line); padding:8px 0; } .res b { font-size:20px; } .res.win { color:var(--green); font-weight:700; }
 .res input { width:70px; font-size:20px; text-align:center; border:1px solid var(--line); border-radius:6px; padding:6px; }
-.note { background:#fff6d8; border:1px solid #e2cd7f; border-radius:6px; padding:8px 12px; margin:10px 0; } .err { color:var(--red); font-weight:600; }
+b.late { color:#a3271b; } .note { background:#fff6d8; border:1px solid #e2cd7f; border-radius:6px; padding:8px 12px; margin:10px 0; } .err { color:var(--red); font-weight:600; }
 label.check { display:flex; align-items:center; gap:10px; margin:0 0 10px; font-weight:500; } label.check input { width:20px; height:20px; accent-color:var(--green); }
 .danger { background:#fff; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px 24px; border:1px solid #dcb4ac; border-radius:6px; padding:16px; margin-top:32px; } .danger h3 { color:var(--red); }
 dialog ul { margin:6px 0; padding-left:20px; } .nexthead { margin-top:28px; }
@@ -155,6 +155,9 @@ dialog ul { margin:6px 0; padding-left:20px; } .nexthead { margin-top:28px; }
   .cast.display .live .cols .big.match .side output { width:150px; height:100%; border:0; background:var(--court); color:#fff; font-size:88px; } .cast.display .live .cols .big.Ongoing.match .side output { background:var(--on); color:#fff; } .cast.display .live .cols .big.Completed.match .side.win output { background:var(--ball); color:#0c2b44; }
   .cast.display .live .cols .big.Completed.match .side.out { background:#c9d5de; } .cast.display .live .cols .big.Completed.match .side.out .nm { color:#3f5669; } .cast .live .big .side small { font-size:22px; font-weight:700; padding-right:20px; } .cast .live .big .side.out small { color:#3f5669; }
   .cast .live .nexthead { margin:26px 0 8px; } .cast .live .nexthead h2 { font-size:36px; } .cast .live .nexthead + .cols { grid-template-columns:repeat(4,450px); gap:0; background:var(--next); border-top:5px solid var(--ball); }
+  /* 3 courts: the third card sits in the middle, and the next round fills the width */
+  .cast .live .cols > .big:nth-child(3):last-child { grid-column:1 / -1; justify-self:center; width:calc(50% - 20px); }
+  .cast .live .nexthead + .cols:has(> :nth-child(3):last-child) { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .cast.display .live .cols .mini.match { border:0; border-right:1px solid var(--edge); border-radius:0; background:none; } .cast.display .live .cols .mini.match:last-child { border-right:0; } .cast .live .mini .mh { border:0; } .cast .live .mini .side, .cast .live .mini .side:last-child { height:46px; } .cast .live .mini .side:last-child { height:58px; } .cast.display .live .mini .side .nm { font:600 32px/1.2 "Barlow Condensed",Inter,sans-serif; text-transform:uppercase; } .cast.display .live .mini .side .nm.wait { font-size:26px; text-transform:none; }
 }
 @keyframes blink { 50% { opacity:.25; } }
@@ -479,7 +482,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     return h + '</div>';
   }
   function grip(id) { return '<button class="grip" type="button" data-pick="' + id + '" aria-label="Move ' + esc(name(id)) + '" title="Drag to move"></button>'; }
-  function place(m) { return 'Court ' + m.court + (m.pool === 'TOP' ? '' : ', Pool ' + m.pool); }
+  function place(m) { return 'Court ' + m.court + (m.pool === 'TOP' ? '' : ', Pool ' + m.pool + (shared(m.round) ? ' ' + m.label : '')); }
   function target(m) { return m.id === 'FINAL' ? 2 : +S.settings[m.pool === 'TOP' ? 'KnockoutPoints' : 'PoolPoints']; }
   // big = the large card on "Courts now"
   function card(m, style, big) {
@@ -493,9 +496,10 @@ body.saving main button:not([data-tab]) { opacity:.55; }
       else if (warm) b = btn('stop', m, 'Back to upcoming') + btn('start', m, 'Start', 'main');
       else if (!entered) b = btn('stop', m, 'Back to upcoming');
     } else if (org() && can && done) b = btn('correct', m, 'Correct this result');
-    var court = big ? place(m) : 'Court ' + m.court;
+    var court = esc(big ? place(m) : 'Court ' + m.court);
+    if (!big && shared(m.round)) court = 'R<span class="ound">ound </span>' + esc(m.round.slice(1)) + ', ' + court;
     return '<div class="match ' + m.status + (called ? ' Called' : '') + (warm ? ' Warm' : '') + (big ? ' big' : '') + '" id="m-' + m.id + '"' + (style || '') + '><div class="mh">' + (big && m.pool !== 'TOP' ? '' : '<b>' + esc(m.label) + '</b>') +
-      (org() && can && !done ? '<button type="button" class="court-btn" data-act="court" data-id="' + m.id + '" title="Change court">' + esc(court) + '</button>' : big && m.pool !== 'TOP' ? '<b>' + esc(court) + '</b>' : '<span>' + esc(court) + '</span>') +
+      (org() && can && !done ? '<button type="button" class="court-btn" data-act="court" data-id="' + m.id + '" title="Change court">' + court + '</button>' : big && m.pool !== 'TOP' ? '<b>' + court + '</b>' : '<span>' + court + '</span>') +
       '<span class="chip ' + (check ? 'check' : called ? 'Called' : warm ? 'warmc' : m.status) + '">' + (check ? 'To confirm' : warm ? 'Warm-up' : called ? 'Called' : m.status) + '</span></div>' +
       side(m, 'A') + side(m, 'B') + (display ? '' : '<div class="next" title="Winner: ' + esc(goes(m, true)) + '. Loser: ' + esc(goes(m, false)) + '">Winner: ' + esc(short(m, true)) + '. Loser: ' + esc(short(m, false)) + '</div>' + (b ? '<div class="act">' + b + '</div>' : '')) + '</div>';
   }
@@ -505,7 +509,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   /* ---------- Bracket: a tree on wide screens, a list on phones ---------- */
   function byeCard(s, style) {
     var t = inSlot(s.slot), f = match(s.firstMatch), mv = org() && mine(s.pool) && t && f.scoreA === null && f.scoreB === null && f.status !== 'Completed';
-    return '<div class="bye"' + (style || '') + '><div class="side" data-box="' + s.slot + '" data-slot="' + s.slot + '"' + (mv ? ' data-drag="' + t.id + '"' : '') + '>' + (mv ? grip(t.id) : '') + '<span class="nm' + (t ? '' : ' wait') + '">' + esc(t ? t.name : 'Slot ' + s.slot + ', not drawn yet') + '</span><span class="tag">Bye</span></div><p>Skips round 1. Plays first in ' + f.label + '.</p></div>';
+    return '<div class="bye"' + (style || '') + '><div class="side" data-box="' + s.slot + '" data-slot="' + s.slot + '"' + (mv ? ' data-drag="' + t.id + '"' : '') + '>' + (mv ? grip(t.id) : '') + '<span class="nm' + (t ? '' : ' wait') + '">' + esc(t ? t.name : 'Slot ' + s.slot + ', not drawn yet') + '</span><span class="tag">Bye</span></div><p>' + (shared(f.round) ? '' : 'Skips round 1. ') + 'Plays first in ' + f.label + (shared(f.round) ? ', ' + roundName(f.round) : '') + '.</p></div>';
   }
   function endCard(e, style) { return '<div class="end"' + (e.m.winnerTo ? ' data-box="' + e.m.winnerTo + '"' : '') + (style || '') + '><p>' + e.t + '</p><b>' + esc(e.m.winner ? name(e.m.winner) : 'To be decided') + '</b></div>'; }
   function lane(title, note, ms, byes, ends, lose) {
@@ -535,7 +539,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   function roundList(ms, byes, ends) {
     var h = '<div class="rounds">', last = Math.max.apply(null, ms.map(function (m) { return m.col; }));
     for (var c = 0; c <= last; c++) {
-      var l = ms.filter(function (m) { return m.col === c; }).sort(function (a, b) { return a.no - b.no || a.row - b.row; }), t = ms[0].pool !== 'TOP' ? 'Round ' + (c + 1) : ['Quarterfinals', 'Semifinals', 'Final and 3rd place'][c];
+      var l = ms.filter(function (m) { return m.col === c; }).sort(function (a, b) { return a.no - b.no || a.row - b.row; }), t = ms[0].pool !== 'TOP' ? (shared(ms[0].round) ? 'Stage ' : 'Round ') + (c + 1) : ['Quarterfinals', 'Semifinals', 'Final and 3rd place'][c];
       h += '<h4>' + t + '</h4><div class="fold">' + l.map(function (m) { return card(m); }).join('') + (c ? '' : byes.map(function (s) { return byeCard(s); }).join('')) + '</div>';
     }
     return h + '<div class="fold">' + ends.map(function (e) { return endCard(e); }).join('') + '</div></div>';
@@ -544,7 +548,12 @@ body.saving main button:not([data-tab]) { opacity:.55; }
 
   function rounds() { var o = []; S.matches.forEach(function (m) { if (o.indexOf(m.round) < 0) o.push(m.round); }); return o.sort(function (a, b) { return rank(a) - rank(b); }); }
   function current(see, state) { var ms = (state || S).matches; return rounds().filter(function (r) { return ms.some(function (m) { return m.round === r && m.status !== 'Completed' && (!see || see(m)); }); })[0]; }
-  function roundName(r) { return { QF: 'Quarterfinals', SF: 'Semifinals', F: 'Final and 3rd place' }[r] || 'Match ' + r.slice(1); }
+  function roundName(r) {
+    if (r === 'QF' && S.matches.some(function (m) { return m.round === 'Q2'; })) return 'Quarterfinals, part 1';
+    return { QF: 'Quarterfinals', Q2: 'Quarterfinals, part 2', Q3: 'Quarterfinals, part 3', SF: 'Semifinals', F: 'Final and 3rd place' }[r] || (shared(r) ? 'Round ' : 'Match ') + r.slice(1);
+  }
+  // With 2 or 3 courts the pools share the courts: "Round 5" holds matches with different numbers, so every card also shows its match number.
+  function shared(r) { return r[0] === 'R'; }
   function otherTable() { // what the other table is doing now, view only
     var see = function (m) { return m.pool !== 'TOP' && !mine(m.pool); }, list = ['A', 'B', 'C', 'D'].filter(function (p) { return !mine(p); }), r = current(see);
     if (!me.pools || !list.length) return '';
@@ -601,7 +610,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     },
     draw: function () {
       var left = S.teams.filter(function (t) { return !t.slot; });
-      return '<h2>Random Draw</h2><p class="mute">Drag each team to the slot it drew. On a phone, drag the dotted handle, or tap it and then tap the slot. Drop a team on another team to swap them.</p>' +
+      return '<h2>Random Draw</h2><p class="mute">Drag each team to the slot it drew. On a phone, drag the dotted handle, or tap it and then tap the slot. Drop a team on another team to swap them.</p>' + slipGuide(S.teams.length) +
         '<div class="tray" data-tray="1">' + (left.length ? left.map(function (t) { return '<div class="chipteam" data-drag="' + t.id + '">' + grip(t.id) + '<span>' + esc(t.name) + '</span></div>'; }).join('') : '<span class="mute">All teams have a slot. Drag a team here to take it off the bracket.</span>') + '</div>' +
         (left.length ? '<div class="row"><button type="button" data-drawrest="1">Draw the remaining ' + left.length + ' at random</button></div>' : '') +
         '<div class="cols">' + ['A', 'B', 'C', 'D'].map(function (p) {
@@ -612,12 +621,13 @@ body.saving main button:not([data-tab]) { opacity:.55; }
         }).join('') + '</div>';
     },
     setup: function () {
-      var c = S.settings, f = function (id, label, note, attrs) { return '<label class="f">' + label + '<span>' + note + '</span><input id="set-' + id + '" value="' + esc(c[id]) + '" ' + attrs + '></label>'; };
-      return '<section class="panel"><div class="top"><div><h2>Team names</h2><p class="mute">One team in each row, ' + S.limits[0] + ' to ' + S.limits[1] + ' teams. Press Enter to go to the next row.</p></div><b id="count"></b></div><p class="note" id="plan" hidden></p><div class="teams" id="teams">' + teamRows().map(function (t, i) {
+      var c = S.settings, f = function (id, label, note, attrs) { return '<label class="f">' + label + '<span>' + note + '</span><input id="set-' + id + '" value="' + esc(c[id] == null ? '' : c[id]) + '" ' + attrs + '></label>'; };
+      return '<section class="panel" id="day"><h2>Courts and schedule</h2><div class="fields">' + pickList('Courts', 'Courts we can use', 'The rounds and courts are arranged again for you', ['4', '3', '2'], ' courts') + f('StartTime', 'Planned start', 'For the plan below', 'type="time"') + f('EndTime', 'Planned finish', 'We warn you when the plan ends later', 'type="time"') + f('MinutesPerMatch', 'Minutes per pool round', 'Playing, warm-up and calling. Leave blank for automatic', 'inputmode="numeric"') +
+        '</div><p class="note" id="plan" hidden></p><button class="main" type="button" data-settings="1">Save courts and schedule</button></section><section class="panel"><div class="top"><div><h2>Team names</h2><p class="mute">One team in each row, ' + S.limits[0] + ' to ' + S.limits[1] + ' teams. Press Enter to go to the next row.</p></div><b id="count"></b></div><div class="teams" id="teams">' + teamRows().map(function (t, i) {
           var at = t.id && team(t.id) ? team(t.id).slot : '';
           return '<div class="trow"><span class="num">' + (i + 1) + '</span><input id="tn-' + i + '" data-tn="' + i + '" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Team name" aria-label="Team ' + (i + 1) + '" value="' + esc(t.name) + '"><span class="at">' + esc(at) + '</span><button type="button" class="x" data-rm="' + i + '" aria-label="Remove row ' + (i + 1) + '">Remove</button></div>';
         }).join('') + '</div><div class="row"><button class="main" type="button" data-names="1">Save team names</button><button type="button" data-addrow="1">Add a row</button><button type="button" data-paste="1">Paste a list</button><span class="mute" id="unsaved"></span></div></section>' +
-        '<section class="panel"><h2>Settings</h2><div class="fields">' + f('TournamentName', 'Tournament name', 'Shown at the top of the page', 'maxlength="60"') + f('StartTime', 'Planned start of Match 1', 'For the plan above and the spreadsheet', 'type="time"') + f('MinutesPerMatch', 'Planned minutes between pool matches', 'For the plan above. Leave blank for automatic', 'inputmode="numeric"') + f('PoolPoints', 'Points to win a pool match', 'Used to warn about unusual scores', 'inputmode="numeric"') + f('KnockoutPoints', 'Points to win a Top 8 match', 'Used to warn about unusual scores', 'inputmode="numeric"') +
+        '<section class="panel"><h2>Settings</h2><div class="fields">' + f('TournamentName', 'Tournament name', 'Shown at the top of the page', 'maxlength="60"') + f('PoolPoints', 'Points to win a pool match', 'Used to warn about unusual scores', 'inputmode="numeric"') + f('KnockoutPoints', 'Points to win a Top 8 match', 'Used to warn about unusual scores', 'inputmode="numeric"') +
         pickList('DisplayColor', 'Color of all pages', 'The TV and the other pages change a few seconds after you save', Object.keys(THEMES)) + pickList('DisplayLayout', 'Player display layout', 'Broadcast = TV style. Scoreboard = largest scores. Cards = four across', ['Broadcast', 'Scoreboard', 'Cards']) + f('PublicLink', 'Web app link', 'For the QR code. Leave blank unless the QR code opens the wrong page', 'inputmode="url" placeholder="Found automatically"') + '</div><button class="main" type="button" data-settings="1">Save settings</button><p class="mute" style="margin-top:20px">The codes of Organizers 1 to 4 are in the Access sheet of the spreadsheet.</p></section>' +
         '<section class="danger"><div><h3>Reset Tournament</h3><p class="mute">Clears all teams, slots, scores and results so you can start again. This cannot be undone.</p></div><button class="warn" type="button" data-reset="1">Reset Tournament</button></section>';
     }
@@ -631,8 +641,8 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     if (m) return (warming(m) ? 'Warming up now: ' : m.status === 'Ongoing' ? 'Playing now: ' : 'Next: ') + full(m) + ', Court ' + m.court + ', against ' + (m['team' + other] ? name(m['team' + other]) : 'the ' + from(m, m['from' + other]).replace(/^[WL]/, function (c) { return c.toLowerCase(); })) + '.' + (m.status === 'Upcoming' && m.startAt ? ' You are called. Please go to your court.' : '');
     return ms.length ? 'Out of the tournament. Thank you for playing!' : 'Waiting for the draw.';
   }
-  function pickList(id, label, note, opts) {
-    return '<label class="f">' + label + '<span>' + note + '</span><select id="set-' + id + '">' + opts.map(function (o) { return '<option' + (S.settings[id] === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>';
+  function pickList(id, label, note, opts, after) {
+    return '<label class="f">' + label + '<span>' + note + '</span><select id="set-' + id + '">' + opts.map(function (o) { return '<option value="' + o + '"' + (S.settings[id] === o ? ' selected' : '') + '>' + o + (after || '') + '</option>'; }).join('') + '</select></label>';
   }
   /* Team rows are kept here while typing, so changing tabs does not lose them. */
   var edit = remember('teams') || null;
@@ -648,13 +658,28 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     l.forEach(function (t, i) { var e = document.getElementById('tn-' + i), bad = seen[t.name.trim().toLowerCase()] > 1; if (bad) twice++; if (e) e.parentNode.classList.toggle('bad', bad); });
     var p = $('#plan');
     if (p) {
-      var ok = n >= S.limits[0] && n <= S.limits[1], big = Math.ceil(n / 4), rows = 2 * big - 3, gap = +S.settings.MinutesPerMatch || (rows > 11 ? 15 : 20), hm = S.settings.StartTime.split(':'), at = function (t) { t = (+hm[0] * 60 + +hm[1] + t) % 1440; return (Math.floor(t / 60) % 12 || 12) + ':' + ('0' + t % 60).slice(-2) + (t < 720 ? ' AM' : ' PM'); };
-      p.hidden = !ok; if (ok) p.textContent = 'Plan for ' + n + ' teams: 4 pools of ' + (n % 4 ? Math.floor(n / 4) + ' or ' + big : big) + ' teams, up to ' + rows + ' matches on each court, one every ' + gap + ' minutes. Pools from ' + at(0) + ' to about ' + at(rows * gap) + '. The final ends around ' + at(rows * gap + 140) + '. Change the start time and minutes in Settings below.';
+      var ok = n >= S.limits[0] && n <= S.limits[1]; p.hidden = !ok; if (ok) p.innerHTML = plan(n);
     }
     if ($('#count')) { $('#count').textContent = n + (n === 1 ? ' team' : ' teams'); $('#count').className = n >= S.limits[0] && n <= S.limits[1] ? 'good' : ''; $('#unsaved').textContent = twice ? 'The marked names are on the list twice.' : edit ? 'Not saved yet' : ''; }
   }
+  /* What the day looks like for this number of teams and courts. It follows the form below while it is being changed. */
+  function setting(k) { var e = $('#set-' + k); return e ? e.value : S.settings[k] || ''; }
+  function plan(n) {
+    var courts = +setting('Courts') || 4, big = Math.ceil(n / 4), count = 2 * n - 12;
+    var hm = /^\d\d:\d\d$/.test(setting('StartTime')) ? setting('StartTime').split(':') : [14, 0], end = /^\d\d:\d\d$/.test(setting('EndTime')) ? setting('EndTime').split(':') : [20, 0];
+    var from = +hm[0] * 60 + +hm[1], limit = +end[0] * 60 + +end[1], at = function (t) { t = (from + t) % 1440; return (Math.floor(t / 60) % 12 || 12) + ':' + ('0' + t % 60).slice(-2) + (t < 720 ? ' AM' : ' PM'); };
+    var day = function (c) { var r = Math.max(2 * big - 3, Math.ceil(count / c)), g = +setting('MinutesPerMatch') || (r > 11 ? 15 : 20); return { rounds: r, gap: g, pools: r * g, end: r * g + 110 + 30 * Math.ceil(4 / c), top: 110 + 30 * Math.ceil(4 / c) }; };
+    var d = day(courts), late = from + d.end - limit, fit = Math.floor((limit - from - d.top) / d.rounds);
+    var h = '<b>' + n + ' teams on ' + courts + ' courts.</b> 4 pools of ' + (n % 4 ? Math.floor(n / 4) + ' or ' + big : big) + ' teams. ' + count + ' pool matches in ' + d.rounds + ' rounds, one round every ' + d.gap + ' minutes. Pools from ' + at(0) + ' to about ' + at(d.pools) + '. The final ends around <b>' + at(d.end) + '</b>.';
+    if (late > 0) h += '<br><b class="late">This is ' + (late >= 60 ? Math.floor(late / 60) + ' h ' : '') + (late % 60 ? late % 60 + ' min ' : '') + 'after our planned finish.</b> ' + (fit >= 15 && fit < d.gap ? 'To fit, set Minutes per match to ' + fit + ', or start at ' + at(-late + 1440) + '.' : 'To fit, start at ' + at(-late + 1440) + (courts < 4 ? ', or use more courts' : '') + '.');
+    return h;
+  }
+  function slipGuide(n) { // for the paper draw
+    var bye = S.slots.filter(function (s) { return s.bye; }).map(function (s) { return s.slot; }), size = ['A', 'B', 'C', 'D'].map(function (p) { return S.slots.filter(function (s) { return s.pool === p; }).length; });
+    return '<p class="note"><b>' + n + ' teams:</b> cut slips 1 to ' + n + ' (' + ['A', 'B', 'C', 'D'].map(function (p, i) { return p + '1 to ' + p + size[i]; }).join(', ') + '). ' + (bye.length ? '<b>BYE:</b> ' + bye.join(', ') + '.' : '<b>No BYE.</b>') + '</p>';
+  }
   function fill(at, names) { var l = teamRows().slice(); names.forEach(function (x, i) { l[at + i] = { id: l[at + i] ? l[at + i].id : '', name: x }; }); setRows(l.slice(0, S.limits[1])); render(); }
-  function rank(r) { return { QF: 100, SF: 101, F: 102 }[r] || +r.slice(1); }
+  function rank(r) { return { QF: 100, Q2: 101, Q3: 102, SF: 103, F: 104 }[r] || +r.slice(1); }
 
   function render() {
     if (!S) return;
@@ -1154,10 +1179,10 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   function callNow(req) { change('callMatches', req);
   }
   function courtDialog(m) {
-    var opts = ['1', '2', '3', '4'];
+    var opts = ['1', '2', '3', '4'].slice(0, Math.max(2, +S.settings.Courts || 4));
     S.matches.forEach(function (x) { if (opts.indexOf(String(x.court)) < 0) opts.push(String(x.court)); });
     dialog('<h2>Court for ' + esc(full(m)) + '</h2><label class="f">Court<select id="court">' + opts.map(function (c) { return '<option' + (c === String(m.court) ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
-      (m.pool === 'TOP' ? '' : '<label class="check"><input type="checkbox" id="rest"> Also move the later Pool ' + m.pool + ' matches</label>') + '<p class="mute">If the same match number is already on that court, the two matches swap courts.</p>', [['Cancel', close], ['Save court', function () {
+      (m.pool === 'TOP' || shared(m.round) ? '' : '<label class="check"><input type="checkbox" id="rest"> Also move the later Pool ' + m.pool + ' matches</label>') + '<p class="mute">If a match of the same ' + (shared(m.round) ? 'round' : 'number') + ' is already on that court, the two matches swap courts.</p>', [['Cancel', close], ['Save court', function () {
         var c = $('#court').value, rest = !!($('#rest') && $('#rest').checked); close();
         if (c !== String(m.court) || rest) change('setCourt', { id: m.id, version: m.version, court: c, rest: rest });
       }, 'main']]);
@@ -1216,7 +1241,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   }
   document.addEventListener('change', function (e) { if (e.target.id === 'find') { remember('team', e.target.value || null); render(); } });
   document.addEventListener('input', function (e) {
-    var d = e.target.dataset; e.target.dataset.dirty = 1;
+    var d = e.target.dataset; e.target.dataset.dirty = 1; if (/^set-/.test(e.target.id)) checkRows();
     if (d.tn) { var l = teamRows().slice(); l[+d.tn] = { id: l[+d.tn].id, name: e.target.value }; setRows(l); return checkRows(); }
     if (!d.score) return;
     var m = match(d.score), had = !!drafts[m.id], x = drafts[m.id] || (drafts[m.id] = { A: m.scoreA === null ? '' : String(m.scoreA), B: m.scoreB === null ? '' : String(m.scoreB), v: m.version, teams: m.teamA + m.teamB });
