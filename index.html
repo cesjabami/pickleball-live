@@ -273,6 +273,10 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   .display #fit { margin-inline:auto; } .display main { padding-inline:36px; }
   .cast .live .cols { grid-template-columns:repeat(2,minmax(0,1fr)); } .cast .live .nexthead + .cols { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
+#toast { display:flex; align-items:center; gap:12px; padding:14px 22px; border-radius:999px; font-size:17px; font-weight:600; box-shadow:0 10px 30px rgba(0,0,0,.4); } #toast.bad { border-radius:12px; }
+#toast.done:not(:empty)::before { content:"\2713"; font-weight:800; font-size:20px; }
+.spin { flex:none; width:22px; height:22px; border-radius:50%; border:3px solid rgba(255,255,255,.35); border-top-color:#fff; animation:spin .8s linear infinite; } @keyframes spin { to { transform:rotate(1turn); } }
+body.saving main button:not([data-tab]) { opacity:.55; }
 </style>
 
 </head>
@@ -405,12 +409,13 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
 
   /** Sends one change. If it would reset later matches, asks first. */
   function change(name, req, done, extra) {
-    if (busy) return Promise.resolve(false);
-    busy = true; writes++; document.body.classList.add('saving');
+    if (busy) { loading('Please wait. The last action is still saving'); return Promise.resolve(false); }
+    busy = true; writes++; document.body.classList.add('saving'); loading((extra ? 'Starting the warm-up' : DOING[name] || 'Saving') + '…');
     return server.apply(null, [name, me && me.token, req === undefined ? {} : req].concat(extra === undefined ? [] : [extra])).catch(function () { return { ok: false, error: 'No connection. The change may not have been saved. Check the board before trying again.' }; }).then(function (r) {
       busy = false; writes++; document.body.classList.remove('saving');
       if (r.ok) { if (done) done(); take(r.state); toast(r.message); return true; }
       if (r.needsForce) {
+        clearTimeout(toastTimer); $('#toast').textContent = '';
         dialog('<h2>This changes later matches</h2><p>Different teams will move forward, so these matches will be cleared and must be played or entered again:</p><p class="note"><b>' + r.matches.map(esc).join('<br>') + '</b></p>', [
           ['Cancel', close], ['Clear them and save', function () { close(); change(name, Object.assign({}, req, { force: true }), done); }, 'main']]);
         return false;
@@ -421,7 +426,13 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       return false;
     });
   }
-  function toast(t, bad) { var e = $('#toast'); e.textContent = t; e.className = bad ? 'bad' : ''; clearTimeout(toastTimer); toastTimer = setTimeout(function () { e.textContent = ''; }, bad ? 7000 : 3500); }
+  /* Green with a turning circle from the click until Google has saved it. */
+  var DOING = { callMatches: 'Calling the teams', startRound: 'Starting', setStarted: 'Updating the match', saveScore: 'Saving the score', confirmResult: 'Confirming the result', correctResult: 'Correcting the result', saveTeams: 'Saving the teams', drawRemaining: 'Drawing the teams', placeTeam: 'Moving the team', saveSettings: 'Saving the settings', setCourt: 'Changing the court', resetTournament: 'Resetting the tournament', undo: 'Undoing', redo: 'Redoing' };
+  function loading(t) {
+    var e = $('#toast'); clearTimeout(toastTimer); e.className = 'wait'; e.innerHTML = '<i class="spin" aria-hidden="true"></i><span>' + esc(t) + '</span>';
+    toastTimer = setTimeout(function () { if (busy) loading('Still saving. Please keep this page open'); }, 8000);
+  }
+  function toast(t, bad) { if (busy) return; var e = $('#toast'); e.textContent = t; e.className = bad ? 'bad' : 'done'; clearTimeout(toastTimer); toastTimer = setTimeout(function () { e.textContent = ''; }, bad ? 7000 : 3500); }
   function setMe(m) { me = m; remember('me', m); }
 
   /* ---------- Reading the state ---------- */
