@@ -280,6 +280,19 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
 #toast.done:not(:empty)::before { content:"\2713"; font-weight:800; font-size:20px; }
 .spin { flex:none; width:22px; height:22px; border-radius:50%; border:3px solid rgba(255,255,255,.35); border-top-color:#fff; animation:spin .8s linear infinite; } @keyframes spin { to { transform:rotate(1turn); } }
 body.saving main button:not([data-tab]) { opacity:.55; }
+/* The draw show */
+#lots { position:fixed; inset:0; z-index:70; overflow:auto; display:flex; flex-direction:column; align-items:center; justify-content:safe center; gap:clamp(8px,1.6vh,20px); padding:clamp(14px,3vh,40px) clamp(12px,3vw,60px); color:#fff; background:radial-gradient(circle at 50% 40%,#14507f,#061826 72%); text-align:center; }
+#lots > p { margin:0; font-size:clamp(17px,1.8vw,34px); font-weight:600; } #lots h2 { margin:0; font:italic 700 clamp(38px,5.6vw,110px)/1 "Barlow Condensed",Inter,sans-serif; text-transform:uppercase; color:#e8f03f; overflow-wrap:anywhere; }
+.lp { width:100%; max-width:1760px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(8px,1.2vw,24px); } .lp section { min-width:0; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.22); border-radius:10px; overflow:hidden; }
+.lp h3 { margin:0; padding:.3em; font:700 clamp(19px,2vw,38px)/1.1 "Barlow Condensed",Inter,sans-serif; text-transform:uppercase; background:#e8f03f; color:#0c2b44; }
+.reel { height:clamp(74px,16vh,190px); display:grid; place-items:center; padding:0 8px; font:700 clamp(19px,2.3vw,46px)/1.05 "Barlow Condensed",Inter,sans-serif; text-transform:uppercase; overflow:hidden; overflow-wrap:anywhere; }
+.lbar { width:min(900px,86vw); height:10px; border-radius:9px; background:rgba(255,255,255,.16); overflow:hidden; } .lbar i { display:block; height:100%; width:0; background:#e8f03f; }
+.lnum { height:clamp(80px,17vh,190px); font:700 clamp(76px,16vh,180px)/1 "Barlow Condensed",Inter,sans-serif; color:#fff; } .lnum.word { font-size:clamp(28px,3.4vw,60px); display:grid; place-items:center; } .pop1 { animation:lpop .9s ease-out; } @keyframes lpop { from { transform:scale(2.2); opacity:0; } 30% { transform:scale(1); opacity:1; } }
+.lp ol { list-style:none; margin:0; padding:4px 0; text-align:left; } .lp li { display:flex; align-items:center; gap:.5em; padding:.22em .6em; font-size:clamp(13px,1.55vw,31px); font-weight:600; line-height:1.25; } .lp li + li { border-top:1px solid rgba(255,255,255,.12); } .lp li b { flex:none; min-width:1.9em; color:#e8f03f; } .lp li span { flex:1; min-width:0; overflow-wrap:break-word; font:700 1.12em/1.1 "Barlow Condensed",Inter,sans-serif; text-transform:uppercase; } .lp li em { flex:none; font-style:normal; font-size:.72em; border:1px solid rgba(255,255,255,.5); border-radius:4px; padding:0 .4em; }
+.lp li.my { background:#e8f03f; color:#0c2b44; } .lp li.my b { color:#0c2b44; } .many li { font-size:clamp(12px,1.5vw,30px); padding-block:.14em; } .lp section[style] { animation:lup .5s var(--d) both cubic-bezier(.2,.9,.3,1.1); } @keyframes lup { from { transform:translateY(40px); opacity:0; } }
+.burst { position:absolute; inset:0; background:#fff; pointer-events:none; animation:lflash .7s ease-out forwards; } @keyframes lflash { to { opacity:0; } } .bits { position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none; } #lots > :is(p,h2,.lp,button) { position:relative; z-index:1; } #lots .lp section { background:rgba(9,44,72,.92); } #lots button { min-height:44px; padding:0 20px; background:#fff; color:#0c2b44; font-weight:600; }
+@media (max-width:760px) { .lp { grid-template-columns:1fr 1fr; } .reel { height:78px; } .lp li { padding-inline:.4em; gap:.3em; } #lots { gap:9px; } }
+@media (prefers-reduced-motion:reduce) { #lots * { animation:none !important; } .burst, #lots .bit { display:none; } }
 </style>
 
 </head>
@@ -373,7 +386,52 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     if (state.settings.TournamentName === 'Pickleball Tournament') state.settings.TournamentName = 'Share It Bistro Pickleball Community Tournament';
     var news = (state.moments || []).reduce(function (n, x) { return Math.max(n, x.n); }, 0), moved = false;
     if (display || watch) { if (news !== base) { base = news; if (before) held = Math.min(held, touched + 6000); } moved = autoTab(true); }
+    drawShow(); // first, so the result is covered before the page is drawn
     if (drag) waiting = true; else { if (display) renderDisplay(moved); else { render(); if (moved) slideIn(); } if (!before) (state.moments || []).forEach(function (x) { seenN = Math.max(seenN, x.n); }); else if (only) { if (Date.now() - fresh < 45000) celebrate(before, state); moments(before); } if (!display && before) flash(before, state); } }
+  /* ---------- The draw show ----------
+     The server gives the start time. Every screen works out the picture from the server's clock, so all of them show the same
+     thing at the same moment, also a phone that joins late: get ready, 12 seconds of shuffling, then the result. */
+  var SHUFFLE = 12000, RESULT = 14000, lots = null, lotsOff = 0, lotsStep = '', drumAt = 0;
+  function drawShow() {
+    var d = S && S.moments ? S.moments.filter(function (x) { return x.k === 'draw' && x.at; }).pop() : null, t = d ? clock() - d.at : 0;
+    if (!d || d.at === lotsOff || t < -15000 || t > SHUFFLE + RESULT || !S.teams.length || S.teams.some(function (x) { return !x.slot; })) {
+      if (lots) { lots.remove(); lots = null; lotsStep = ''; } return;
+    }
+    if (!lots) { lots = document.createElement('div'); lots.id = 'lots'; lots.setAttribute('role', 'status'); document.body.appendChild(lots); lotsStep = ''; }
+    var step = t < 0 ? 'ready' : t < SHUFFLE ? 'mix' : 'done', pools = ['A', 'B', 'C', 'D'];
+    if (step !== lotsStep) {
+      lotsStep = step;
+      var skip = only ? '' : '<button type="button" data-skipdraw="1">' + (step === 'done' ? 'Close' : 'Skip on this screen') + '</button>';
+      if (step === 'done') {
+        var big = Math.ceil(S.teams.length / 4), my = watch ? team(remember('team') || '') : null, bits = '';
+        for (var i = 0; i < 60; i++) bits += '<i class="bit" style="left:' + Math.random() * 100 + '%;animation-delay:' + (Math.random() * 2).toFixed(2) + 's;animation-duration:' + (2.4 + Math.random() * 1.8).toFixed(2) + 's;background:' + ['#e4f04a', '#ffffff', '#35b37a', '#7cc4ff'][i % 4] + '"></i>';
+        lots.innerHTML = '<div class="burst"></div><div class="bits" aria-hidden="true">' + bits + '</div><p>The draw is complete</p><h2>' + (my ? esc(my.name) + ': ' + esc(my.slot) : 'Here are the pools') + '</h2><div class="lp' + (big > 9 ? ' many' : '') + '">' + pools.map(function (p, i) {
+          return '<section style="--d:' + i * 0.25 + 's"><h3>Pool ' + p + '</h3><ol>' + S.slots.filter(function (s) { return s.pool === p; }).map(function (s) { var x = inSlot(s.slot); return '<li' + (my && x === my ? ' class="my"' : '') + '><b>' + s.slot + '</b><span>' + esc(x ? x.name : '').replace(/\//g, '/<wbr>') + '</span>' + (s.bye ? '<em>Bye</em>' : '') + '</li>'; }).join('') + '</ol></section>';
+        }).join('') + '</div>' + skip;
+      } else lots.innerHTML = '<p>Random draw</p><h2>' + (step === 'ready' ? 'Get ready' : 'Who goes where?') + '</h2><div class="lp spin1">' + pools.map(function (p) { return '<section><h3>Pool ' + p + '</h3><div class="reel"></div></section>'; }).join('') + '</div><div class="lbar"><i></i></div><strong class="lnum"></strong>' + skip;
+    }
+    if (step === 'mix') {
+      // Names only spin here. They are not the result. The same names pass by on every screen.
+      var calm = window.matchMedia('(prefers-reduced-motion:reduce)').matches, gone = t / SHUFFLE, n = S.teams.length, tick1 = calm ? Math.floor(t / 1000) : Math.floor(t < 8000 ? t / 80 : 100 + (t - 8000) / (110 + (t - 8000) / 22)), sec = Math.ceil((SHUFFLE - t) / 1000);
+      lots.querySelectorAll('.reel').forEach(function (e, i) { var x = S.teams[(tick1 * 7 + i * 5 + Math.floor(tick1 / n) * 3) % n].name; if (e.textContent !== x) e.textContent = x; });
+      lots.querySelector('.lbar i').style.width = Math.min(100, gone * 100) + '%';
+      var num = lots.querySelector('.lnum'), v = sec <= 3 ? String(sec) : ''; if (num.textContent !== v) { num.textContent = v; num.classList.remove('pop1'); void num.offsetWidth; if (v) num.classList.add('pop1'); }
+      if (drumAt !== d.at && only && audio && audio.state === 'running' && !muted && (tv() || watch)) { drumAt = d.at; drums(audio, (SHUFFLE - t) / 1000); }
+    } else if (step === 'ready') { var w = 'Starting in ' + Math.max(1, Math.ceil(-t / 1000)), b1 = lots.querySelector('.lnum'); if (b1.textContent !== w) { b1.className = 'lnum word'; b1.textContent = w; } }
+  }
+  setInterval(drawShow, 50);
+  /* A drum roll that gets faster and louder, then a cymbal and a short fanfare exactly at the result. */
+  function drums(c, secs) {
+    var out = c.createGain(), t = c.currentTime + 0.02, end = t + secs, len = c.sampleRate, noise = c.createBuffer(1, len, c.sampleRate), d = noise.getChannelData(0), i;
+    for (i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    out.gain.value = 0.8; c.master = out; out.connect(c.destination);
+    var hit = function (at, vol, freq, dur) { var s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = noise; f.type = freq > 4000 ? 'highpass' : 'bandpass'; f.frequency.value = freq; g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur); s.connect(f); f.connect(g); g.connect(out); s.start(at); s.stop(at + dur + 0.02); };
+    for (var x = t; x < end - 0.05;) { var k = Math.max(0, 1 - (end - x) / 12); hit(x, 0.1 + 0.4 * k, 1700, 0.09); x += 0.13 - 0.085 * k; }
+    hit(end, 0.8, 5200, 1.8);
+    [[523, 0], [659, 0.14], [784, 0.28], [1047, 0.44]].forEach(function (n) { tone1(c, end + n[1], [[n[0], 'triangle', 0.4], [n[0] * 2, 'sine', 0.14]], n[1] === 0.44 ? 1.4 : 0.3, 0.6); });
+  }
+  document.addEventListener('click', function (e) { if (lots && (e.target.closest('[data-skipdraw]') || (lotsStep === 'done' && watch))) { var d = S.moments.filter(function (x) { return x.k === 'draw' && x.at; }).pop(); lotsOff = d ? d.at : 0; drawShow(); } });
+
   /* Calls and starts. The server lists the latest ones, and every player screen shows each of them once. */
   var seenN = 0;
   function moments(before) {
@@ -1222,7 +1280,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     else if (d.round) change('startRound', d.round);
     else if (d.act === 'warm') change('setStarted', { id: m.id, version: m.version, started: true, warm: true });
     else if (d.buzz) { remember('buzzer', remember('buzzer') === 'off' ? null : 'off'); render(); }
-    else if (d.drawrest) dialog('<h2>Draw the remaining teams?</h2><p>The page will place every team without a slot at random.</p>', [['Cancel', close], ['Draw', function () { close(); change('drawRemaining'); }, 'main']]);
+    else if (d.drawrest) dialog('<h2>Draw the remaining teams?</h2><p>The page will place every team without a slot at random.</p><p class="mute">All phones and the main display play a 12-second animation, then show the result at the same time.</p>', [['Cancel', close], ['Draw', function () { close(); change('drawRemaining'); }, 'main']]);
     else if (d.addrow) { var l = teamRows().slice(); if (l.length >= S.limits[1]) return toast('The limit is ' + S.limits[1] + ' teams.', true); l.push({ id: '', name: '' }); setRows(l); render(); $('#tn-' + (l.length - 1)).focus(); }
     else if (d.rm) { var q = teamRows().slice(); q.splice(+d.rm, 1); setRows(q); render(); }
     else if (d.paste) dialog('<h2>Paste a list</h2><p class="mute">One team per line. This replaces the rows from the top.</p><textarea id="bulk" rows="10" aria-label="Team list"></textarea>', [['Cancel', close], ['Put into rows', function () { var t = $('#bulk').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); close(); if (t.length) fill(0, t); }, 'main']]);
