@@ -395,7 +395,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     if (display || watch) { if (news !== base) { base = news; if (before) held = Math.min(held, touched + 6000); } moved = autoTab(true); }
     if (watch) sameTeam();
     drawShow(); // first, so the result is covered before the page is drawn
-    if (drag) waiting = true; else { if (display) renderDisplay(moved); else { render(); if (moved) slideIn(); } if (!before) (state.moments || []).forEach(function (x) { seenN = Math.max(seenN, x.n); }); else if (only) { if (Date.now() - fresh < 45000) celebrate(before, state); moments(before); } if (!display && before) flash(before, state); } }
+    if (drag || picking()) waiting = true; else { if (display) renderDisplay(moved); else { render(); if (moved) slideIn(); } if (!before) (state.moments || []).forEach(function (x) { seenN = Math.max(seenN, x.n); }); else if (only) { if (Date.now() - fresh < 45000) celebrate(before, state); moments(before); } if (!display && before) flash(before, state); } }
   /* ---------- The draw show ----------
      The server gives the start time. Every screen works out the picture from the server's clock, so all of them show the same
      thing at the same moment, also a phone that joins late: get ready, 12 seconds of shuffling, then the result. */
@@ -975,7 +975,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   }
   /* Sound, made by the browser itself (no sound files). Browsers allow it only after one click or key on the page. */
   var audio = null, muted = false;
-  function hint() { if (only) soundButton(); if (watch && $('#bell')) $('#bell').outerHTML = bell(); var e = $('#who .live-now'); if (e) e.classList.toggle('silent', !!(display && tv() && (muted || !audio || audio.state !== 'running'))); if (e) e.dataset.hint = muted ? 'Sound is off. Press M to turn it on' : 'Click anywhere once to turn on sound'; }
+  function hint() { if (only) soundButton(); if (watch && $('#bell') && !picking()) { var was = bellHtml, now = bell(); if (now !== was) $('#bell').outerHTML = now; } var e = $('#who .live-now'); if (e) e.classList.toggle('silent', !!(display && tv() && (muted || !audio || audio.state !== 'running'))); if (e) e.dataset.hint = muted ? 'Sound is off. Press M to turn it on' : 'Click anywhere once to turn on sound'; }
   function unlock(e) {
     if (!only && !(display && tv())) return;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (x) { } // iPhone: also when the silent switch is on, where the browser allows it
@@ -1005,7 +1005,13 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   /* ---------- Phones: call me when my team is called ---------- */
   var ringing = null, ringTimer = 0, lock = null;
   function alertOn() { return !!(remember('alert') && team(remember('team')) && audio && audio.state === 'running'); }
-  function bell() {
+  /* Redrawing the team list while it is open closes it on a phone. So the box is redrawn only when it really changed,
+     and an update that arrives while someone is choosing waits until the choice is made. */
+  var bellHtml = '';
+  function picking() { var a = document.activeElement; return !!(watch && a && a.id === 'find' && Date.now() - touched < 20000); }
+  setInterval(function () { if (watch && waiting && !drag && !picking()) { waiting = false; render(); } }, 500);
+  function bell() { return bellHtml = bellBox(); }
+  function bellBox() {
     var t = team(remember('team')), on = alertOn(), was = remember('alert') && t;
     return '<section class="panel bell' + (on ? ' on' : '') + '" id="bell"><div><h3>' + (on ? 'Alerts are on for ' + esc(t.name) : was ? 'Alerts are paused' : 'Get called on your phone') + '</h3><p class="mute">' +
       (on ? 'Keep this page open and the screen on. Turn your volume up.' : was ? 'Tap the button to turn them on again for ' + esc(t.name) + '.' : 'Your phone makes a sound when your team is called.') + '</p></div><div class="row">' +
@@ -1306,7 +1312,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     if (!/^\d+$/.test(x.A) || !/^\d+$/.test(x.B)) { if (x.A !== '' || x.B !== '') return toast('Enter a whole number for each team.', true); }
     change('saveScore', { id: m.id, version: x.v, a: x.A, b: x.B }, function () { delete drafts[m.id]; }).then(function (ok) { if (!ok && match(m.id) && match(m.id).version !== x.v) x.v = match(m.id).version; });
   }
-  document.addEventListener('change', function (e) { if (e.target.id === 'find') { remember('team', e.target.value || null); remember('teamname', e.target.value ? name(e.target.value) : null); render(); } });
+  document.addEventListener('change', function (e) { if (e.target.id === 'find') { e.target.blur(); remember('team', e.target.value || null); remember('teamname', e.target.value ? name(e.target.value) : null); render(); } });
   document.addEventListener('input', function (e) {
     var d = e.target.dataset; e.target.dataset.dirty = 1; if (/^set-/.test(e.target.id)) checkRows();
     if (d.tn) { var l = teamRows().slice(); l[+d.tn] = { id: l[+d.tn].id, name: e.target.value }; setRows(l); return checkRows(); }
