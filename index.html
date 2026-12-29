@@ -266,6 +266,13 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
 .pro .scan { justify-content:center; flex-wrap:wrap; gap:20px 50px; color:#fff; } .pro .scan .qr { width:min(320px,78vw); } .pro .scan li { font-size:20px; }
 @media (max-width:700px) { .scan h2 { font-size:38px; } .scan { padding:16px 4px; } }
 @media (min-width:1000px) and (orientation:landscape) { .display nav button { min-height:58px; font-size:22px; font-weight:600; } .display nav button[aria-current], .display nav button[aria-current]:hover:not(:disabled) { color:#0c2b44; font-weight:700; background:none; } }
+#snd { position:fixed; left:0; right:0; bottom:22px; z-index:60; display:flex; justify-content:center; pointer-events:none; } #snd:empty { display:none; }
+#snd button { pointer-events:auto; min-height:52px; padding:0 26px; border-radius:999px; font-size:18px; font-weight:700; box-shadow:0 8px 24px rgba(0,0,0,.45); background:var(--ball); color:#0c2b44; border:0; }
+#snd.small { justify-content:flex-end; right:14px; bottom:18px; } #snd.small button { min-height:44px; font-size:14px; padding:0 16px; background:#fff; } dialog[open] ~ #snd { display:none; } @media print { #snd { display:none; } }
+@media (min-width:1000px) and (orientation:landscape) {
+  .display #fit { margin-inline:auto; } .display main { padding-inline:36px; }
+  .cast .live .cols { grid-template-columns:repeat(2,minmax(0,1fr)); } .cast .live .nexthead + .cols { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
 </style>
 
 </head>
@@ -330,7 +337,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   /* ---------- Staying in sync ---------- */
   function poll() {
     clearTimeout(timer);
-    if (document.hidden) return;
+    if (document.hidden && !display) return; // the TV keeps going, also when another window covers it
     var at = writes, sent = Date.now();
     server('getState', S && S.rev, me ? me.token : '').then(function (r) {
       if (!r.ok) throw new Error(r.error);
@@ -341,7 +348,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       sync(watch ? 'Live. This page updates by itself.' : 'Live');
     }).catch(function (e) {
       sync(S ? 'Not connected. Showing the last update. Trying again.' : (e && e.message) || 'Could not load. Trying again.', true);
-    }).then(function () { clearTimeout(timer); timer = setTimeout(poll, display ? 2500 : me || member ? 3000 : 5000 + Math.random() * 2000); });
+    }).then(function () { clearTimeout(timer); timer = setTimeout(poll, display ? 2500 : me || member ? 3000 : 3300 + Math.random() * 700); });
   }
   var skew = 0, quick = 60000, fresh = Date.now(); // fresh = the last answer. A phone that was away does not replay old moments
   function clock() { return Date.now() + skew; }
@@ -353,10 +360,27 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     // Google leaves out empty values on the way here, so an empty score must be put back as "no score".
     state.matches.forEach(function (m) { if (m.scoreA == null) m.scoreA = null; if (m.scoreB == null) m.scoreB = null; });
     state.history = state.history || {};
-    var before = S, begun = before && before.matches.length === state.matches.length ? state.matches.filter(function (m, i) { var o = before.matches[i]; return (warming(o) || (o.status === 'Upcoming' && +state.settings.WarmupMinutes)) && m.status === 'Ongoing' && !warming(m); }) : [];
+    var before = S;
     S = state;
     Object.keys(drafts).forEach(function (id) { var m = match(id); if (!m || m.teamA + m.teamB !== drafts[id].teams) delete drafts[id]; });
-    if (drag) waiting = true; else { render(); if (only && before && Date.now() - fresh < 45000) celebrate(before, state); else if (begun.length) buzzHere(begun); if (!display && before) flash(before, state); if (watch && before) callMe(before, state); } }
+    if (drag) waiting = true; else { render(); if (!before) (state.moments || []).forEach(function (x) { seenN = Math.max(seenN, x.n); }); else if (only) { if (Date.now() - fresh < 45000) celebrate(before, state); moments(before); } if (!display && before) flash(before, state); } }
+  /* Calls and starts. The server lists the latest ones, and every player screen shows each of them once. */
+  var seenN = 0;
+  function moments(before) {
+    if (!S || document.hidden) return; // shown as soon as the page is visible again
+    (S.moments || []).forEach(function (x) {
+      if (x.n <= seenN) return; seenN = x.n;
+      var list = S.matches.filter(function (m) { return x.ids.indexOf(m.id) >= 0; }); if (!list.length || clock() - x.n > 60000) return;
+      if (tv() && page) { page = half = 0; renderDisplay(true); rotate(); }
+      if (x.k === 'call') {
+        banners.push({ kind: 'call', small: 'Players, please go to your court', big: list.every(function (m) { return m.round === list[0].round; }) && (list.length > 1 || !list[0].no) ? roundName(list[0].round) : full(list[0]), note: list.length === 1 ? name(list[0].teamA) + ' vs ' + name(list[0].teamB) : list.map(place).join('   ') });
+        if (sounds()) chime(audio, audio.currentTime + 0.02);
+      } else if (x.k === 'start') official(list.filter(function (m) { return m.status !== 'Upcoming'; }));
+      callMe(x, list, before);
+    });
+    banner();
+  }
+  if (only) document.addEventListener('visibilitychange', function () { if (!document.hidden) moments(); });
   function flash(a, b) { // light up what just changed, on the organizer and spectator pages
     var old = {}; a.matches.forEach(function (m) { old[m.id] = m; });
     b.matches.forEach(function (m) {
@@ -377,10 +401,10 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
 
   /** Sends one change. If it would reset later matches, asks first. */
-  function change(name, req, done) {
+  function change(name, req, done, extra) {
     if (busy) return Promise.resolve(false);
     busy = true; writes++; document.body.classList.add('saving');
-    return server(name, me && me.token, req === undefined ? {} : req).catch(function () { return { ok: false, error: 'No connection. The change may not have been saved. Check the board before trying again.' }; }).then(function (r) {
+    return server.apply(null, [name, me && me.token, req === undefined ? {} : req].concat(extra === undefined ? [] : [extra])).catch(function () { return { ok: false, error: 'No connection. The change may not have been saved. Check the board before trying again.' }; }).then(function (r) {
       busy = false; writes++; document.body.classList.remove('saving');
       if (r.ok) { if (done) done(); take(r.state); toast(r.message); return true; }
       if (r.needsForce) {
@@ -451,14 +475,14 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       if (d) b = btn('undo', m, 'Cancel') + btn('save', m, 'Save score', 1);
       else if (entered && canConfirm()) b = btn('confirm', m, 'Review and confirm', check);
       else if (check) b = '<span class="mute">Waiting for an organizer to confirm</span>';
-      else if (m.status === 'Upcoming') b = btn('call', m, called ? 'Call again' : 'Call') + btn('start', m, 'Start');
-      else if (warm) b = btn('stop', m, 'Back to upcoming') + btn('skip', m, 'Skip warm-up');
+      else if (m.status === 'Upcoming') b = btn('call', m, called ? 'Call again' : 'Call') + btn('warm', m, 'Warm-up') + btn('start', m, 'Start');
+      else if (warm) b = btn('stop', m, 'Back to upcoming') + btn('start', m, 'Start', 'main');
       else if (!entered) b = btn('stop', m, 'Back to upcoming');
     } else if (org() && can && done) b = btn('correct', m, 'Correct this result');
     var court = big ? place(m) : 'Court ' + m.court;
     return '<div class="match ' + m.status + (called ? ' Called' : '') + (warm ? ' Warm' : '') + (big ? ' big' : '') + '" id="m-' + m.id + '"' + (style || '') + '><div class="mh">' + (big && m.pool !== 'TOP' ? '' : '<b>' + esc(m.label) + '</b>') +
       (org() && can && !done ? '<button type="button" class="court-btn" data-act="court" data-id="' + m.id + '" title="Change court">' + esc(court) + '</button>' : big && m.pool !== 'TOP' ? '<b>' + esc(court) + '</b>' : '<span>' + esc(court) + '</span>') +
-      '<span class="chip ' + (check ? 'check' : called ? 'Called' : warm ? 'warmc' : m.status) + '">' + (check ? 'To confirm' : warm ? 'Warm-up ' + timer1(m) : called ? 'Starts ' + esc(m.startAt) : m.status) + '</span></div>' +
+      '<span class="chip ' + (check ? 'check' : called ? 'Called' : warm ? 'warmc' : m.status) + '">' + (check ? 'To confirm' : warm ? 'Warm-up' : called ? 'Called' : m.status) + '</span></div>' +
       side(m, 'A') + side(m, 'B') + (display ? '' : '<div class="next" title="Winner: ' + esc(goes(m, true)) + '. Loser: ' + esc(goes(m, false)) + '">Winner: ' + esc(short(m, true)) + '. Loser: ' + esc(short(m, false)) + '</div>' + (b ? '<div class="act">' + b + '</div>' : '')) + '</div>';
   }
   function short(m, won) { return goes(m, won).replace(' (Winners Bracket)', '').replace(' (Losers Bracket)', '').replace('Out of the tournament', 'out').replace('Quarterfinal', 'QF').replace('Semifinal', 'SF'); }
@@ -528,15 +552,15 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       var ready = function (r) { return of(r).filter(function (m) { return m.status === 'Upcoming' && m.teamA && m.teamB; }); };
       var next = order.slice(order.indexOf(cur) + 1).filter(function (r) { return of(r).length; })[0], ms = of(cur), left = ms.filter(function (m) { return m.status !== 'Completed'; }).length;
       var warms = ms.filter(function (m) { return warming(m); }), warm = warms.length && !ms.some(function (m) { return m.status === 'Ongoing' && !warming(m); });
-      var h = '<div class="top"><h2 id="now"' + (display && !warm && ms.some(function (m) { return m.status === 'Ongoing'; }) ? ' class="glass hot"><canvas class="trail" width="520" height="110" aria-hidden="true"></canvas>' : warm ? ' class="glass warmup">' : '>') + '<span>' + (warm ? 'Warm-up: ' + roundName(cur) + ' ' + timer1(warms[0]) : 'Now: ' + roundName(cur)) + '</span></h2>', courts = ready(cur).map(function (m) { return m.court; }).join(', ');
-      var acts = '';
-      if (org() && warms.length) acts += '<button type="button" data-skip="' + cur + '">Skip warm-up</button>';
-      if (org() && courts) acts += '<button type="button" data-callround="' + cur + '">Call ' + roundName(cur) + '</button><button class="main" type="button" data-round="' + cur + '">Start on ' + (ready(cur).length === 1 ? 'Court ' : 'Courts ') + esc(courts) + '</button>';
+      var h = '<div class="top"><h2 id="now"' + (display && !warm && ms.some(function (m) { return m.status === 'Ongoing'; }) ? ' class="glass hot"><canvas class="trail" width="520" height="110" aria-hidden="true"></canvas>' : warm ? ' class="glass warmup">' : '>') + '<span>' + (warm ? 'Warm-up: ' + roundName(cur) : 'Now: ' + roundName(cur)) + '</span></h2>', courts = ready(cur).map(function (m) { return m.court; }).join(', ');
+      var acts = '', go = warms.concat(ready(cur)).map(function (m) { return m.court; }).sort().join(', ');
+      if (org() && courts) acts += '<button type="button" data-callround="' + cur + '">' + (ready(cur).some(function (m) { return m.startAt; }) ? 'Call again' : 'Call ' + roundName(cur)) + '</button><button type="button" data-warm="' + cur + '">Warm-up</button>';
+      if (org() && go) acts += '<button class="main" type="button" data-round="' + cur + '">Start on ' + (go.length < 3 ? 'Court ' : 'Courts ') + esc(go) + '</button>';
       if (acts) h += '<div class="row">' + acts + '</div>';
       else if (!display) h += '<span class="mute">' + (ms.length - left) + ' of ' + ms.length + (watch ? ' finished' : ' confirmed') + '</span>';
       h += '</div>' + (me && me.pools ? '<p class="tabletag"><b>Table ' + tableOf(me.pools[0]) + '</b> Pools ' + me.pools.split('').join(' and ') + '. Your table</p>' : '') + '<div class="cols">' + ms.map(function (m) { return card(m, '', true); }).join('') + '</div>';
       if (next) h += '<div class="top nexthead"><h2>Next: ' + roundName(next) + '</h2>' + (org() && ready(next).length ? '<div class="row"><button type="button" data-callround="' + next + '">Call ' + roundName(next) + '</button></div>' : '') + '</div><div class="cols">' + of(next).map(function (m) {
-        return '<div class="match mini ' + (m.startAt ? 'Called' : 'Upcoming') + '" id="n-' + m.id + '"><div class="mh"><b>' + esc(place(m)) + '</b><span class="chip ' + (m.startAt ? 'Called">Starts ' + esc(m.startAt) : 'Upcoming">Upcoming') + '</span></div>' + ['A', 'B'].map(function (k) { return '<div class="side"><span class="nm' + (m['team' + k] ? '' : ' wait') + '">' + esc(m['team' + k] ? name(m['team' + k]) : from(m, m['from' + k])) + '</span></div>'; }).join('') + '</div>';
+        return '<div class="match mini ' + (m.startAt ? 'Called' : 'Upcoming') + '" id="n-' + m.id + '"><div class="mh"><b>' + esc(place(m)) + '</b><span class="chip ' + (m.startAt ? 'Called">Called' : 'Upcoming">Upcoming') + '</span></div>' + ['A', 'B'].map(function (k) { return '<div class="side"><span class="nm' + (m['team' + k] ? '' : ' wait') + '">' + esc(m['team' + k] ? name(m['team' + k]) : from(m, m['from' + k])) + '</span></div>'; }).join('') + '</div>';
       }).join('') + '</div>';
       return h + (me ? otherTable() + activity() : '');
     },
@@ -580,7 +604,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
           return '<div class="trow"><span class="num">' + (i + 1) + '</span><input id="tn-' + i + '" data-tn="' + i + '" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Team name" aria-label="Team ' + (i + 1) + '" value="' + esc(t.name) + '"><span class="at">' + esc(at) + '</span><button type="button" class="x" data-rm="' + i + '" aria-label="Remove row ' + (i + 1) + '">Remove</button></div>';
         }).join('') + '</div><div class="row"><button class="main" type="button" data-names="1">Save team names</button><button type="button" data-addrow="1">Add a row</button><button type="button" data-paste="1">Paste a list</button><span class="mute" id="unsaved"></span></div></section>' +
         '<section class="panel"><h2>Settings</h2><div class="fields">' + f('TournamentName', 'Tournament name', 'Shown at the top of the page', 'maxlength="60"') + f('StartTime', 'Planned start of Match 1', 'For the plan above and the spreadsheet', 'type="time"') + f('MinutesPerMatch', 'Planned minutes between pool matches', 'For the plan above. Leave blank for automatic', 'inputmode="numeric"') + f('PoolPoints', 'Points to win a pool match', 'Used to warn about unusual scores', 'inputmode="numeric"') + f('KnockoutPoints', 'Points to win a Top 8 match', 'Used to warn about unusual scores', 'inputmode="numeric"') +
-        pickList('DisplayColor', 'Color of all pages', 'The TV and the other pages change a few seconds after you save', Object.keys(THEMES)) + pickList('DisplayLayout', 'Player display layout', 'Broadcast = TV style. Scoreboard = largest scores. Cards = four across', ['Broadcast', 'Scoreboard', 'Cards']) + f('WarmupMinutes', 'Warm-up before each match', 'Minutes from Start to the official start. 0 = no warm-up', 'inputmode="numeric"') + f('PublicLink', 'Web app link', 'For the QR code. Leave blank unless the QR code opens the wrong page', 'inputmode="url" placeholder="Found automatically"') + '</div><button class="main" type="button" data-settings="1">Save settings</button><p class="mute" style="margin-top:20px">The codes of Organizers 1 to 4 are in the Access sheet of the spreadsheet.</p></section>' +
+        pickList('DisplayColor', 'Color of all pages', 'The TV and the other pages change a few seconds after you save', Object.keys(THEMES)) + pickList('DisplayLayout', 'Player display layout', 'Broadcast = TV style. Scoreboard = largest scores. Cards = four across', ['Broadcast', 'Scoreboard', 'Cards']) + f('PublicLink', 'Web app link', 'For the QR code. Leave blank unless the QR code opens the wrong page', 'inputmode="url" placeholder="Found automatically"') + '</div><button class="main" type="button" data-settings="1">Save settings</button><p class="mute" style="margin-top:20px">The codes of Organizers 1 to 4 are in the Access sheet of the spreadsheet.</p></section>' +
         '<section class="danger"><div><h3>Reset Tournament</h3><p class="mute">Clears all teams, slots, scores and results so you can start again. This cannot be undone.</p></div><button class="warn" type="button" data-reset="1">Reset Tournament</button></section>';
     }
   };
@@ -590,7 +614,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     if (f.loser === id) return '2nd place';
     if (p.winner === id) return '3rd place';
     if (p.loser === id) return '4th place';
-    if (m) return (warming(m) ? 'Warming up now: ' : m.status === 'Ongoing' ? 'Playing now: ' : 'Next: ') + full(m) + ', Court ' + m.court + ', against ' + (m['team' + other] ? name(m['team' + other]) : 'the ' + from(m, m['from' + other]).replace(/^[WL]/, function (c) { return c.toLowerCase(); })) + '.' + (m.status === 'Upcoming' && m.startAt ? ' Starts at ' + m.startAt + '.' : '');
+    if (m) return (warming(m) ? 'Warming up now: ' : m.status === 'Ongoing' ? 'Playing now: ' : 'Next: ') + full(m) + ', Court ' + m.court + ', against ' + (m['team' + other] ? name(m['team' + other]) : 'the ' + from(m, m['from' + other]).replace(/^[WL]/, function (c) { return c.toLowerCase(); })) + '.' + (m.status === 'Upcoming' && m.startAt ? ' You are called. Please go to your court.' : '');
     return ms.length ? 'Out of the tournament. Thank you for playing!' : 'Waiting for the draw.';
   }
   function pickList(id, label, note, opts) {
@@ -703,11 +727,15 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     fit();
     document.querySelectorAll('canvas.trail').forEach(function (c) { trail(c, 9); });
   }
-  function fit() { // make the page as large as the screen allows
+  function fit() { // as large as the screen allows, in the middle, with equal margins
     var f = $('#fit'), v = $('#view'); if (!f || !tv()) return;
-    f.style.zoom = 1;
-    var top = v.getBoundingClientRect().top, z = Math.min((window.innerWidth - 48) / f.offsetWidth, (window.innerHeight - top - 24) / f.offsetHeight, 2);
-    f.style.zoom = Math.max(0.4, Math.floor(z * 100) / 100);
+    var live = f.classList.contains('live') && document.body.classList.contains('cast') && !!f.querySelector('.cols');
+    f.style.zoom = 1; f.style.marginTop = ''; f.style.width = live ? '1800px' : '';
+    var top = v.getBoundingClientRect().top, wide = window.innerWidth - 72, high = window.innerHeight - top - 48;
+    var z = Math.max(0.4, Math.floor(Math.min(wide / f.offsetWidth, high / f.offsetHeight, 2) * 100) / 100);
+    f.style.zoom = z;
+    if (live) f.style.width = Math.floor(wide / z) + 'px'; // the courts use the full width
+    f.style.marginTop = Math.max(0, Math.floor((high - f.offsetHeight * z) / 2 / z)) + 'px';
   }
   function rotate() { // the live page stays longer than the brackets
     clearTimeout(turn);
@@ -722,28 +750,21 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   var banners = [], showing = 0, shown = null;
   function celebrate(a, b) {
     if (a.matches.length !== b.matches.length) return;
-    var old = {}, warm = [], started = [], called = [], won = [], points = [];
+    var old = {}, won = [], points = [];
     a.matches.forEach(function (m) { old[m.id] = m; });
     b.matches.forEach(function (m) {
       var o = old[m.id];
-      if (o.status === 'Upcoming' && warming(m)) warm.push(m);
-      else if ((o.status === 'Upcoming' || warming(o)) && m.status === 'Ongoing' && !warming(m)) started.push(m);
-      else if (m.status === 'Upcoming' && m.startAt && o.startAt !== m.startAt) called.push(m);
       if (m.status === 'Completed' && (o.status !== 'Completed' || o.winner !== m.winner)) won.push(m);
       else if (m.status !== 'Upcoming') ['A', 'B'].forEach(function (k) { if (m['score' + k] !== null && m['score' + k] !== o['score' + k]) points.push(m.id + '-' + k); });
     });
-    var newRound = current(null, a) !== current(null, b), many = function (l) { return l.map(place).join('   '); };
-    var title = function (l) { return l.every(function (m) { return m.round === l[0].round; }) ? roundName(l[0].round) : l.length + ' matches'; };
-    if (called.length) banners.push({ kind: 'call', small: 'Players, please go to your court', big: title(called), note: 'Starts at ' + called[0].startAt }); if (called.length && sounds()) chime(audio, audio.currentTime + 0.02);
-    if (started.length) official(started);
+    var newRound = current(null, a) !== current(null, b);
     won.forEach(function (m) {
       var last = m.id === 'FINAL', hi = Math.max(m.scoreA, m.scoreB), lo = Math.min(m.scoreA, m.scoreB);
       banners.push({ kind: last ? 'champion' : 'win', small: last ? 'Champion' : full(m) + ' winner', big: name(m.winner), note: hi + ' - ' + lo + (last ? '' : m.id === 'THIRD' ? '   3rd place' : '   Advances to ' + short(m, true).replace('QF', 'Quarterfinal').replace('SF', 'Semifinal')) });
     });
     if (banners.length > 8) banners = banners.slice(-8);
-    if (tv() && page && (warm.length || called.length || started.length || won.length || newRound || points.length)) { page = half = 0; renderDisplay(true); rotate(); }
+    if (tv() && page && (won.length || newRound || points.length)) { page = half = 0; renderDisplay(true); rotate(); }
     var mark = function (id, c) { var e = document.getElementById(id); if (e) e.classList.add(c); };
-    started.forEach(function (m) { mark('m-' + m.id, 'go'); });
     points.forEach(function (p) { mark('s-' + p, 'pop'); });
     won.forEach(function (m) { mark('m-' + m.id, 'won'); });
     if (newRound) mark('now', 'swap');
@@ -829,13 +850,21 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   }
   /* Sound, made by the browser itself (no sound files). Browsers allow it only after one click or key on the page. */
   var audio = null, muted = false;
-  function hint() { if (watch && $('#bell')) $('#bell').outerHTML = bell(); var e = $('#who .live-now'); if (e) e.classList.toggle('silent', !!(display && tv() && (muted || !audio || audio.state !== 'running'))); if (e) e.dataset.hint = muted ? 'Sound is off. Press M to turn it on' : 'Click anywhere once to turn on sound'; }
+  function hint() { if (only) soundButton(); if (watch && $('#bell')) $('#bell').outerHTML = bell(); var e = $('#who .live-now'); if (e) e.classList.toggle('silent', !!(display && tv() && (muted || !audio || audio.state !== 'running'))); if (e) e.dataset.hint = muted ? 'Sound is off. Press M to turn it on' : 'Click anywhere once to turn on sound'; }
   function unlock(e) {
-    if (display ? !tv() : watch ? !remember('alert') : !org()) return;
+    if (!only && !(display && tv())) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (x) { } // iPhone: also when the silent switch is on, where the browser allows it
     if (display && e.type === 'keydown' && (e.key === 'm' || e.key === 'M')) { muted = !muted; if (audio && audio.master) audio.master.gain.value = muted ? 0 : 0.9; }
     try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.onstatechange = hint; if (audio.state !== 'running') audio.resume().then(hint, hint); } catch (x) { audio = null; }
     hint();
   }
+  if (watch) muted = !!remember('mute');
+  function soundButton() { // browsers allow sound only after one tap on the page, so ask for it clearly
+    var e = $('#snd') || document.body.appendChild(document.createElement('div')); e.id = 'snd';
+    var h = !audio || audio.state !== 'running' ? '<button type="button" class="main" data-sound="on">Tap here to turn on sound</button>' : watch ? '<button type="button" data-sound="' + (muted ? 'on' : 'off') + '">Sound: ' + (muted ? 'Off' : 'On') + '</button>' : '';
+    if (e.innerHTML !== h) e.innerHTML = h; e.className = audio && audio.state === 'running' ? 'small' : '';
+  }
+  if (only) soundButton();
   document.addEventListener('pointerdown', unlock); document.addEventListener('click', unlock); document.addEventListener('keydown', unlock);
   function sounds() { return !!(audio && audio.state === 'running' && !muted && tv()); }
   function tone1(c, t, parts, len, vol) { // a few oscillators through soft distortion
@@ -868,20 +897,16 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     if (!audio) return toast('This browser cannot play the sound. Please watch the main display.', true);
     audio.resume().then(function () { chime(audio, audio.currentTime + 0.05); if (navigator.vibrate) navigator.vibrate(200); render(); toast(v === 'test' ? 'This is the sound you will hear.' : 'Alerts are on. This is the sound you will hear.'); });
   }
-  function callMe(a, b) {
-    var id = remember('team'); if (!remember('alert') || !id || a.matches.length !== b.matches.length) return;
-    b.matches.forEach(function (m, i) {
-      var o = a.matches[i]; if (o.id !== m.id || (m.teamA !== id && m.teamB !== id)) return;
-      var call = m.status === 'Upcoming' && m.startAt && (o.startAt !== m.startAt || o.court !== m.court || o.status !== 'Upcoming'), go = o.status === 'Upcoming' && m.status === 'Ongoing' && !o.startAt;
-      if (call || go) ring(m, go);
-      else if (ringing === m.id && ((m.status === 'Upcoming' && !m.startAt) || m.status === 'Completed')) hush();
-    });
+  function callMe(x, list, before) {
+    var id = remember('team'), m = list.filter(function (y) { return y.teamA === id || y.teamB === id; })[0]; if (!watch || !m || !remember('alert')) return;
+    var o = before && before.matches.filter(function (y) { return y.id === m.id; })[0];
+    if (x.k === 'call') ring(m, x.k); else if (!(o && o.startAt)) ring(m, x.k); else if (x.k === 'start' && ringing === m.id) hush();
   }
   function hush() { clearTimeout(ringTimer); ringing = null; if (navigator.vibrate) navigator.vibrate(0); close(); }
   function ring(m, go) {
     var id = remember('team'), other = m.teamA === id ? m.teamB : m.teamA, n = 0;
     clearTimeout(ringTimer); ringing = m.id;
-    dialog('<div class="callme"><p>' + esc(name(id)) + '</p><h2>Go to Court ' + esc(m.court) + '</h2><p>' + esc(full(m)) + (other ? ' against ' + esc(name(other)) : '') + '</p><p><b>' + (go ? (warming(m) ? 'Warm-up has started' : 'Your match has started') : 'Starts at ' + esc(m.startAt)) + '</b></p></div>', [['OK, I am going', hush, 'main']]);
+    dialog('<div class="callme"><p>' + esc(name(id)) + '</p><h2>Go to Court ' + esc(m.court) + '</h2><p>' + esc(full(m)) + (other ? ' against ' + esc(name(other)) : '') + '</p><p><b>' + (go === 'call' ? 'Please go now' : go === 'warm' ? 'The warm-up has started' : 'Your match has started') + '</b></p></div>', [['OK, I am going', hush, 'main']]);
     (function again() {
       if (!$('#box').open || n++ >= 6) { ringing = $('#box').open ? ringing : null; return; }
       if (audio && audio.state === 'running') chime(audio, audio.currentTime + 0.02);
@@ -896,7 +921,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   /* ---------- Warm-up, countdown and the official start ---------- */
   var hold = false, lastTick = 0, lastSecond = 0;
   function clearFx() { clearTimeout(showing); showing = 0; shown = null; $('#fx').innerHTML = ''; }
-  function official(list) { // the race announcement. Two tables often start the same match seconds apart: update it instead of repeating it
+  function official(list) { if (!list.length) return; // the race announcement. Two tables often start the same match seconds apart: update it instead of repeating it
     var one = roundName(list[0].round), what = list.every(function (m) { return m.round === list[0].round; }) ? one : list.length + ' matches';
     var all = S.matches.filter(function (m) { return m.round === list[0].round && m.status === 'Ongoing' && !warming(m); }), info = all.length === 1 ? name(all[0].teamA) + ' vs ' + name(all[0].teamB) : all.map(place).join('   ');
     var same = [shown].concat(banners).filter(function (x) { return x && x.kind === 'start' && x.big === what; })[0];
@@ -949,7 +974,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       $('#fx').innerHTML = '<div class="shade"></div><canvas class="race" width="1280" height="720" aria-hidden="true"></canvas><div class="glass announce"><p>' + esc(b.small) + '</p><h2 class="hot"><canvas class="trail" width="900" height="190" aria-hidden="true"></canvas><span>Now: ' + esc(b.big) + '</span></h2><p class="note2">' + esc(b.note) + '</p></div><div class="flash"></div>';
       race($('#fx .race')); trail($('#fx .trail'), 14);
       document.body.classList.remove('quake'); void document.body.offsetWidth; document.body.classList.add('quake');
-      if (audio && audio.state === 'running' && !muted && (tv() || (watch && alertOn() && S.matches.some(function (m) { var id = remember('team'); return m.status === 'Ongoing' && roundName(m.round) === b.big && (m.teamA === id || m.teamB === id); })))) raceSound(audio, audio.currentTime + 0.02);
+      if (audio && audio.state === 'running' && !muted && (tv() || watch)) raceSound(audio, audio.currentTime + 0.02);
     } else $('#fx').innerHTML = '<div class="shade"></div>' + bits + '<div class="banner ' + b.kind + '"><i class="ball bounce" aria-hidden="true"></i><p>' + esc(b.small) + '</p><h2>' + esc(b.big) + '</h2><p class="note2">' + esc(b.note) + '</p></div>';
     showing = setTimeout(function () { $('#fx').innerHTML = ''; showing = 0; shown = null; banner(); }, b.kind === 'champion' ? 14000 : b.kind === 'start' ? 7500 : banners.length > 1 ? 3400 : 4600);
   }
@@ -1092,9 +1117,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       }, 'main']]);
   }
 
-  function callDialog(title, req) {
-    var pick = function (n) { return function () { close(); change('callMatches', Object.assign({ minutes: n }, req)); }; };
-    dialog('<h2>Call ' + esc(title) + '</h2><p>Players will see the starting time. When should it start?</p>', [['Cancel', close], ['Now', pick(0)], ['In 3 minutes', pick(3)], ['In 5 minutes', pick(5), 'main'], ['In 10 minutes', pick(10)]]);
+  function callNow(req) { change('callMatches', req);
   }
   function courtDialog(m) {
     var opts = ['1', '2', '3', '4'];
@@ -1123,6 +1146,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     if (picked) { var box = e.target.closest('.can'); if (box) return drop(picked, box); if (!d.tab) { unmark(); if (!t.matches('button')) return; } }
     if (d.tab) { tab = d.tab; remember('tab', tab); unmark(); render(); window.scrollTo(0, 0); }
     else if (d.alert) setAlert(d.alert);
+    else if (d.sound) { var was = audio && audio.state === 'running'; if (d.sound === 'off') muted = true; else { muted = false; if (audio) audio.resume().then(function () { chime(audio, audio.currentTime + 0.03); toast('Sound is on.'); }); } remember('mute', muted ? 1 : null); if (muted && audio && audio.master) audio.master.gain.value = 0; hint(); }
     else if (d.hist) change(d.hist, { step: d.step });
     else if (d.show) showDisplay(true);
     else if (d.share) shareDialog();
@@ -1130,14 +1154,14 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     else if (d.hide) showDisplay(false);
     else if (d.page) { page = +d.page; half = 0; renderDisplay(true); rotate(); }
     else if (d.reset) resetDialog();
-    else if (d.callround) callDialog({ QF: 'the quarterfinals', SF: 'the semifinals', F: 'the final and 3rd place match' }[d.callround] || 'Match ' + d.callround.slice(1), { round: d.callround });
-    else if (d.act === 'call') callDialog(full(m), { id: m.id, version: m.version });
+    else if (d.callround) callNow({ round: d.callround });
+    else if (d.warm) change('startRound', d.warm, null, true);
+    else if (d.act === 'call') callNow({ id: m.id, version: m.version });
     else if (d.act === 'court') courtDialog(m);
     else if (d.in) signIn();
     else if (d.out) { setMe(null); drafts = {}; render(); }
     else if (d.round) change('startRound', d.round);
-    else if (d.skip) change('skipWarmup', { round: d.skip });
-    else if (d.act === 'skip') change('skipWarmup', { id: m.id, version: m.version });
+    else if (d.act === 'warm') change('setStarted', { id: m.id, version: m.version, started: true, warm: true });
     else if (d.buzz) { remember('buzzer', remember('buzzer') === 'off' ? null : 'off'); render(); }
     else if (d.drawrest) dialog('<h2>Draw the remaining teams?</h2><p>The page will place every team without a slot at random.</p>', [['Cancel', close], ['Draw', function () { close(); change('drawRemaining'); }, 'main']]);
     else if (d.addrow) { var l = teamRows().slice(); if (l.length >= S.limits[1]) return toast('The limit is ' + S.limits[1] + ' teams.', true); l.push({ id: '', name: '' }); setRows(l); render(); $('#tn-' + (l.length - 1)).focus(); }
