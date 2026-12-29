@@ -259,6 +259,10 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   .finish { padding:30px 10px; } .finish h2 { font-size:44px; } .finish p { font-size:18px; } .announce .note2 { white-space:normal; }
 }
 @media (max-height:500px) { header, .display header { position:static; } .tray { top:6px; } }
+.bell { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 20px; padding:12px 16px; margin:10px 0 16px; border-left:6px solid var(--ball); } .bell.on { border-left-color:var(--green); }
+.bell h3, .bell p { margin:0; } .pro .bell h3 { color:#1c2733; } .bell .row { margin:0; flex-wrap:wrap; } .bell select { min-height:44px; min-width:180px; max-width:100%; color:#1c2733; } .bell button { min-height:44px; }
+.callme { text-align:center; padding:10px 0; } .callme h2 { font-size:clamp(40px,12vw,64px); line-height:1.05; margin:8px 0; color:var(--green); } .callme p { font-size:19px; margin:6px 0; }
+@media (max-width:600px) { .bell .row, .bell select, .bell .main { width:100%; } }
 </style>
 
 </head>
@@ -329,7 +333,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       sync(watch ? 'Live. This page updates by itself.' : 'Live');
     }).catch(function (e) {
       sync(S ? 'Not connected. Showing the last update. Trying again.' : (e && e.message) || 'Could not load. Trying again.', true);
-    }).then(function () { clearTimeout(timer); timer = setTimeout(poll, display ? 2500 : me || member ? 3000 : 10000 + Math.random() * 4000); });
+    }).then(function () { clearTimeout(timer); timer = setTimeout(poll, display ? 2500 : me || member ? 3000 : watch && remember('alert') ? 7000 : 10000 + Math.random() * 4000); });
   }
   var skew = 0, quick = 60000;
   function clock() { return Date.now() + skew; }
@@ -344,7 +348,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     var before = S, begun = before && before.matches.length === state.matches.length ? state.matches.filter(function (m, i) { var o = before.matches[i]; return (warming(o) || (o.status === 'Upcoming' && +state.settings.WarmupMinutes)) && m.status === 'Ongoing' && !warming(m); }) : [];
     S = state;
     Object.keys(drafts).forEach(function (id) { var m = match(id); if (!m || m.teamA + m.teamB !== drafts[id].teams) delete drafts[id]; });
-    if (drag) waiting = true; else { render(); if (display && before) celebrate(before, state); else if (begun.length) buzzHere(begun); if (!display && before) flash(before, state); } }
+    if (drag) waiting = true; else { render(); if (display && before) celebrate(before, state); else if (begun.length) buzzHere(begun); if (!display && before) flash(before, state); if (watch && before) callMe(before, state); } }
   function flash(a, b) { // light up what just changed, on the organizer and spectator pages
     var old = {}; a.matches.forEach(function (m) { old[m.id] = m; });
     b.matches.forEach(function (m) {
@@ -624,7 +628,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     var a = document.activeElement, keep = a && a.id && $('#view').contains(a) ? { id: a.id, s: safeSel(a) } : null, typed = {}, scroll = {};
     if (render.tab === tab && tab === 'setup') $('#view').querySelectorAll('input,textarea,select').forEach(function (e) { if (e.dataset.dirty) typed[e.id] = e.value; });
     $('#view').querySelectorAll('[data-keep]').forEach(function (e) { scroll[tab + e.dataset.keep] = e.scrollLeft; });
-    $('#view').innerHTML = !S.matches.length && tab !== 'setup' ? '<div class="finish"><h2>The tournament will begin soon</h2><p>The teams and matches will appear here.</p></div>' : views[tab] ? views[tab]() : views.pool(tab);
+    $('#view').innerHTML = !S.matches.length && tab !== 'setup' ? '<div class="finish"><h2>The tournament will begin soon</h2><p>The teams and matches will appear here.</p></div>' : (watch && (tab === 'live' || tab === 'list') ? bell() : '') + (views[tab] ? views[tab]() : views.pool(tab));
     if (render.tab === tab) {
       $('#view').querySelectorAll('[data-keep]').forEach(function (e) { e.scrollLeft = scroll[tab + e.dataset.keep] || 0; });
       Object.keys(typed).forEach(function (id) { var e = document.getElementById(id); if (e) { e.value = typed[id]; e.dataset.dirty = 1; } });
@@ -722,7 +726,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     });
     var newRound = current(null, a) !== current(null, b), many = function (l) { return l.map(place).join('   '); };
     var title = function (l) { return l.every(function (m) { return m.round === l[0].round; }) ? roundName(l[0].round) : l.length + ' matches'; };
-    if (called.length) banners.push({ kind: 'call', small: 'Players, please go to your court', big: title(called), note: 'Starts at ' + called[0].startAt });
+    if (called.length) banners.push({ kind: 'call', small: 'Players, please go to your court', big: title(called), note: 'Starts at ' + called[0].startAt }); if (called.length && sounds()) chime(audio, audio.currentTime + 0.02);
     if (warm.length) { banners.push({ kind: 'warm', small: 'Warm-up. The match starts at the buzzer', big: title(warm), note: many(warm) }); if (sounds()) beep(audio, audio.currentTime, 620, 0.5); }
     if (started.length && +b.settings.WarmupMinutes) official(started);
     else if (started.length) {
@@ -825,14 +829,14 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   }
   /* Sound, made by the browser itself (no sound files). Browsers allow it only after one click or key on the page. */
   var audio = null, muted = false;
-  function hint() { var e = $('#who .live-now'); if (e) e.classList.toggle('silent', !!(display && tv() && (muted || !audio || audio.state !== 'running'))); if (e) e.dataset.hint = muted ? 'Sound is off. Press M to turn it on' : 'Click anywhere once to turn on sound'; }
+  function hint() { if (watch && $('#bell')) $('#bell').outerHTML = bell(); var e = $('#who .live-now'); if (e) e.classList.toggle('silent', !!(display && tv() && (muted || !audio || audio.state !== 'running'))); if (e) e.dataset.hint = muted ? 'Sound is off. Press M to turn it on' : 'Click anywhere once to turn on sound'; }
   function unlock(e) {
-    if (display ? !tv() : !org()) return;
+    if (display ? !tv() : watch ? !remember('alert') : !org()) return;
     if (display && e.type === 'keydown' && (e.key === 'm' || e.key === 'M')) { muted = !muted; if (audio && audio.master) audio.master.gain.value = muted ? 0 : 0.9; }
     try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.onstatechange = hint; if (audio.state !== 'running') audio.resume().then(hint, hint); } catch (x) { audio = null; }
     hint();
   }
-  document.addEventListener('pointerdown', unlock); document.addEventListener('keydown', unlock);
+  document.addEventListener('pointerdown', unlock); document.addEventListener('click', unlock); document.addEventListener('keydown', unlock);
   function sounds() { return !!(audio && audio.state === 'running' && !muted && tv()); }
   function tone1(c, t, parts, len, vol) { // a few oscillators through soft distortion
     var out = c.createGain(), sh = c.createWaveShaper(), f = c.createBiquadFilter(), k = new Float32Array(512), i; for (i = 0; i < 512; i++) k[i] = Math.tanh((i / 255.5 - 1) * 2.4);
@@ -842,6 +846,49 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   }
   function beep(c, t, hz, len) { tone1(c, t, [[hz, 'sine', 0.5], [hz * 2, 'sine', 0.12]], len || 0.16, 0.5); }
   function buzzer(c, t) { tone1(c, t, [[196, 'sawtooth', 0.42], [198, 'square', 0.3], [294, 'sawtooth', 0.32], [392, 'square', 0.14]], 1.6, 0.72); }
+  function chime(c, t) { [[659, 0], [880, 0.22], [1175, 0.44], [880, 1], [1175, 1.22]].forEach(function (n) { tone1(c, t + n[1], [[n[0], 'triangle', 0.55], [n[0] * 2, 'sine', 0.2], [n[0] * 3, 'sine', 0.08]], n[1] === 0.44 || n[1] === 1.22 ? 0.5 : 0.2, 0.85); }); }
+
+  /* ---------- Phones: call me when my team is called ---------- */
+  var ringing = null, ringTimer = 0, lock = null;
+  function alertOn() { return !!(remember('alert') && team(remember('team')) && audio && audio.state === 'running'); }
+  function bell() {
+    var t = team(remember('team')), on = alertOn(), was = remember('alert') && t;
+    return '<section class="panel bell' + (on ? ' on' : '') + '" id="bell"><div><h3>' + (on ? 'Alerts are on for ' + esc(t.name) : was ? 'Alerts are paused' : 'Get called on your phone') + '</h3><p class="mute">' +
+      (on ? 'Keep this page open and the screen on. Turn your volume up.' : was ? 'Tap the button to turn them on again for ' + esc(t.name) + '.' : 'Your phone makes a sound when your team is called.') + '</p></div><div class="row">' +
+      (on ? '<button type="button" data-alert="test">Test</button><button type="button" data-alert="off">Turn off</button>' :
+        (tab === 'live' && !was ? '<select id="find" aria-label="Your team"><option value="">Choose your team</option>' + S.teams.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (x) { return '<option value="' + x.id + '"' + (t && x.id === t.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>' : '') +
+        '<button class="main" type="button" data-alert="on">Turn on alerts</button>') + '</div></section>';
+  }
+  function awake() { try { if (remember('alert') && navigator.wakeLock && !document.hidden && !lock) navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }, function () { }); } catch (e) { } }
+  if (watch) document.addEventListener('visibilitychange', function () { if (!document.hidden) { awake(); if (remember('alert') && audio && audio.state !== 'running') audio.resume().then(hint, hint); } });
+  function setAlert(v) {
+    if (v === 'off') { remember('alert', null); if (lock) lock.release(); return render(); }
+    if (!team(remember('team'))) return toast('Choose your team first.', true);
+    remember('alert', 1); unlock({ type: 'click' }); awake();
+    if (!audio) return toast('This browser cannot play the sound. Please watch the main display.', true);
+    audio.resume().then(function () { chime(audio, audio.currentTime + 0.05); if (navigator.vibrate) navigator.vibrate(200); render(); toast(v === 'test' ? 'This is the sound you will hear.' : 'Alerts are on. This is the sound you will hear.'); });
+  }
+  function callMe(a, b) {
+    var id = remember('team'); if (!remember('alert') || !id || a.matches.length !== b.matches.length) return;
+    b.matches.forEach(function (m, i) {
+      var o = a.matches[i]; if (o.id !== m.id || (m.teamA !== id && m.teamB !== id)) return;
+      var call = m.status === 'Upcoming' && m.startAt && (o.startAt !== m.startAt || o.court !== m.court || o.status !== 'Upcoming'), go = o.status === 'Upcoming' && m.status === 'Ongoing';
+      if (call || go) ring(m, go);
+      else if (ringing === m.id && ((m.status === 'Upcoming' && !m.startAt) || m.status === 'Completed')) hush();
+    });
+  }
+  function hush() { clearTimeout(ringTimer); ringing = null; if (navigator.vibrate) navigator.vibrate(0); close(); }
+  function ring(m, go) {
+    var id = remember('team'), other = m.teamA === id ? m.teamB : m.teamA, n = 0;
+    clearTimeout(ringTimer); ringing = m.id;
+    dialog('<div class="callme"><p>' + esc(name(id)) + '</p><h2>Go to Court ' + esc(m.court) + '</h2><p>' + esc(full(m)) + (other ? ' against ' + esc(name(other)) : '') + '</p><p><b>' + (go ? (warming(m) ? 'Warm-up has started' : 'Your match has started') : 'Starts at ' + esc(m.startAt)) + '</b></p></div>', [['OK, I am going', hush, 'main']]);
+    (function again() {
+      if (!$('#box').open || n++ >= 6) { ringing = $('#box').open ? ringing : null; return; }
+      if (audio && audio.state === 'running') chime(audio, audio.currentTime + 0.02);
+      if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 600]);
+      ringTimer = setTimeout(again, 4000);
+    })();
+  }
   function buzzHere(list) { // the organizer's own device, for the matches of their table
     if (org() && remember('buzzer') !== 'off' && list.some(function (m) { return mine(m.pool); })) { if (audio && audio.state === 'running') buzzer(audio, audio.currentTime + 0.02); toast('Buzzer! The match has started.'); }
   }
@@ -1085,6 +1132,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     if (d.pick) { var src = source(t.closest('[data-drag]')); if (picked && picked.team !== src.team && t.closest('.can')) return drop(picked, t.closest('.can')); return picked && picked.team === src.team ? unmark() : (unmark(), mark(src), toast('Now tap a highlighted box to move ' + name(src.team) + '.')); }
     if (picked) { var box = e.target.closest('.can'); if (box) return drop(picked, box); if (!d.tab) { unmark(); if (!t.matches('button')) return; } }
     if (d.tab) { tab = d.tab; remember('tab', tab); unmark(); render(); window.scrollTo(0, 0); }
+    else if (d.alert) setAlert(d.alert);
     else if (d.hist) change(d.hist, { step: d.step });
     else if (d.show) showDisplay(true);
     else if (d.share) shareDialog();
