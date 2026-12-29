@@ -524,11 +524,13 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     if (m.pool === 'TOP' && f.pool !== 'TOP') return 'Pool ' + f.pool + (f.bracket === 'Winners' ? ' champion' : ' runner-up');
     return (kind === 'WIN' ? 'Winner of ' : 'Loser of ') + f.label;
   }
+  function second() { return !!match('T13'); } // every Top 8 team gets a second chance
+  function third(lost) { var t = match('THIRD'); return t ? (lost ? t.loser : t.winner) : match(lost ? 'T12' : 'T13').loser; }
   function goes(m, won) {
     var to = won ? m.winnerTo : m.loserTo;
-    if (!to) return m.id === 'FINAL' ? (won ? 'Champion' : '2nd place') : m.id === 'THIRD' ? (won ? '3rd place' : '4th place') : 'Out of the tournament';
+    if (!to) return m.id === 'FINAL' ? (won ? 'Champion' : '2nd place') : m.id === 'THIRD' ? (won ? '3rd place' : '4th place') : m.id === 'T13' ? '3rd place' : m.id === 'T12' ? '4th place' : 'Out of the tournament';
     var t = match(to.split('|')[0]);
-    if (m.pool !== 'TOP' && t.pool === 'TOP') return 'Top 8, ' + t.label;
+    if (m.pool !== 'TOP' && t.pool === 'TOP') return second() ? t.label : 'Top 8, ' + t.label;
     return t.label + (t.pool === 'TOP' ? '' : ' (' + t.bracket + ' Bracket)');
   }
 
@@ -569,7 +571,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
       '<span class="chip ' + (check ? 'check' : called ? 'Called' : warm ? 'warmc' : m.status) + '">' + (check ? 'To confirm' : warm ? 'Warm-up' : called ? 'Called' : m.status) + '</span></div>' +
       side(m, 'A') + side(m, 'B') + (display ? '' : '<div class="next" title="Winner: ' + esc(goes(m, true)) + '. Loser: ' + esc(goes(m, false)) + '">Winner: ' + esc(short(m, true)) + '. Loser: ' + esc(short(m, false)) + '</div>' + (b ? '<div class="act">' + b + '</div>' : '')) + '</div>';
   }
-  function short(m, won) { return goes(m, won).replace(' (Winners Bracket)', '').replace(' (Losers Bracket)', '').replace('Out of the tournament', 'out').replace('Quarterfinal', 'QF').replace('Semifinal', 'SF'); }
+  function short(m, won) { return goes(m, won).replace(' (Winners Bracket)', '').replace(' (Losers Bracket)', '').replace('Out of the tournament', 'out').replace('Quarterfinal', 'QF').replace('Semifinal', 'SF').replace(m.pool === 'TOP' ? 'Top 8 Match' : '#', 'Match'); }
   function btn(act, m, label, main) { return '<button type="button" data-act="' + act + '" data-id="' + m.id + '"' + (main ? ' class="main"' : '') + '>' + label + '</button>'; }
 
   /* ---------- Bracket: a tree on wide screens, a list on phones ---------- */
@@ -577,10 +579,10 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     var t = inSlot(s.slot), f = match(s.firstMatch), mv = org() && mine(s.pool) && t && f.scoreA === null && f.scoreB === null && f.status !== 'Completed';
     return '<div class="bye"' + (style || '') + '><div class="side" data-box="' + s.slot + '" data-slot="' + s.slot + '"' + (mv ? ' data-drag="' + t.id + '"' : '') + '>' + (mv ? grip(t.id) : '') + '<span class="nm' + (t ? '' : ' wait') + '">' + esc(t ? t.name : 'Slot ' + s.slot + ', not drawn yet') + '</span><span class="tag">Bye</span></div><p>' + (shared(f.round) ? '' : 'Skips round 1. ') + 'Plays first in ' + f.label + (shared(f.round) ? ', ' + roundName(f.round) : '') + '.</p></div>';
   }
-  function endCard(e, style) { return '<div class="end"' + (e.m.winnerTo ? ' data-box="' + e.m.winnerTo + '"' : '') + (style || '') + '><p>' + e.t + '</p><b>' + esc(e.m.winner ? name(e.m.winner) : 'To be decided') + '</b></div>'; }
+  function endCard(e, style) { var who = e.lost ? e.m.loser : e.m.winner; return '<div class="end"' + (e.m.winnerTo && !e.lost ? ' data-box="' + e.m.winnerTo + '"' : '') + (style || '') + '><p>' + e.t + '</p><b>' + esc(who ? name(who) : 'To be decided') + '</b></div>'; }
   function lane(title, note, ms, byes, ends, lose) {
     var h = '<section class="lane' + (lose ? ' lose' : '') + '"><div class="cap"><h3>' + title + '</h3><span class="mute">' + note + '</span></div>';
-    var ids = {}, d = '', w = 0, rows = 0, big = tv(), top8 = ms[0].pool === 'TOP';
+    var ids = {}, d = '', w = 0, rows = 0, big = tv(), top8 = ms[0].pool === 'TOP' && !second();
     ms.forEach(function (m) { ids[m.id] = m; w = Math.max(w, m.col); rows = Math.max(rows, m.row); });
     byes.forEach(function (s) { rows = Math.max(rows, s.byeRow); });
     ends.forEach(function (e) { w = Math.max(w, e.m.col + 1); });
@@ -605,7 +607,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   function roundList(ms, byes, ends) {
     var h = '<div class="rounds">', last = Math.max.apply(null, ms.map(function (m) { return m.col; }));
     for (var c = 0; c <= last; c++) {
-      var l = ms.filter(function (m) { return m.col === c; }).sort(function (a, b) { return a.no - b.no || a.row - b.row; }), t = ms[0].pool !== 'TOP' ? (shared(ms[0].round) ? 'Stage ' : 'Round ') + (c + 1) : ['Quarterfinals', 'Semifinals', 'Final and 3rd place'][c];
+      var l = ms.filter(function (m) { return m.col === c; }).sort(function (a, b) { return a.no - b.no || a.row - b.row; }), t = ms[0].pool !== 'TOP' ? (shared(ms[0].round) ? 'Stage ' : 'Round ') + (c + 1) : second() ? (l[0].id === 'FINAL' ? 'Final' : 'Stage ' + (c + 1)) : ['Quarterfinals', 'Semifinals', 'Final and 3rd place'][c];
       h += '<h4>' + t + '</h4><div class="fold">' + l.map(function (m) { return card(m); }).join('') + (c ? '' : byes.map(function (s) { return byeCard(s); }).join('')) + '</div>';
     }
     return h + '<div class="fold">' + ends.map(function (e) { return endCard(e); }).join('') + '</div></div>';
@@ -616,6 +618,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   function current(see, state) { var ms = (state || S).matches; return rounds().filter(function (r) { return ms.some(function (m) { return m.round === r && m.status !== 'Completed' && (!see || see(m)); }); })[0]; }
   function roundName(r) {
     if (r === 'QF' && S.matches.some(function (m) { return m.round === 'Q2'; })) return 'Quarterfinals, part 1';
+    if (r[0] === 'T') return match('FINAL').round === r ? 'Final' : 'Top 8, Round ' + r.slice(1);
     return { QF: 'Quarterfinals', Q2: 'Quarterfinals, part 2', Q3: 'Quarterfinals, part 3', SF: 'Semifinals', F: 'Final and 3rd place' }[r] || (shared(r) ? 'Round ' : 'Match ') + r.slice(1);
   }
   // With 2 or 3 courts the pools share the courts: "Round 5" holds matches with different numbers, so every card also shows its match number.
@@ -636,7 +639,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
   var views = {
     live: function () {
       var see = function (m) { return !me || mine(m.pool); }, order = rounds(), cur = current(see);
-      if (!cur) return '<div class="finish"><p>Champion</p><h2>' + esc(name(match('FINAL').winner)) + '</h2><p>2nd place: ' + esc(name(match('FINAL').loser)) + '</p><p>3rd place: ' + esc(name(match('THIRD').winner)) + '</p></div>';
+      if (!cur) return '<div class="finish"><p>Champion</p><h2>' + esc(name(match('FINAL').winner)) + '</h2><p>2nd place: ' + esc(name(match('FINAL').loser)) + '</p><p>3rd place: ' + esc(name(third())) + '</p></div>';
       var of = function (r) { return S.matches.filter(function (m) { return m.round === r && see(m); }).sort(function (a, b) { return String(a.court).localeCompare(String(b.court), undefined, { numeric: true }); }); };
       var ready = function (r) { return of(r).filter(function (m) { return m.status === 'Upcoming' && m.teamA && m.teamB; }); };
       var next = order.slice(order.indexOf(cur) + 1).filter(function (r) { return of(r).length; })[0], ms = of(cur), left = ms.filter(function (m) { return m.status !== 'Completed'; }).length;
@@ -661,6 +664,12 @@ body.saving main button:not([data-tab]) { opacity:.55; }
         (only1 && !half ? '' : lane('Losers Bracket', 'Teams with one loss. One more loss and they are out', ms.filter(function (m) { return m.bracket === 'Losers'; }), [], [{ m: champ(p, 'Losers'), t: 'Pool ' + p + ' runner-up' }], true));
     },
     top: function () {
+      if (second()) {
+        var all = S.matches.filter(function (m) { return m.pool === 'TOP'; }), br = function (b) { return all.filter(function (m) { return m.bracket === b; }); };
+        return '<h2>Top 8</h2><p class="mute">Every team starts again with no losses. Two losses and a team is out. The final is one match, best of 3 games.' + (me ? ' For the final, enter the number of games won, for example 2 and 1.' : '') + '</p>' +
+          lane('Winners Bracket', 'Teams with no losses in the Top 8', br('Winners'), [], [{ m: match('FINAL'), t: 'Champion' }]) +
+          lane('Losers Bracket', 'Teams with one loss. One more loss and they are out', br('Losers'), [], [{ m: match('T13'), t: '3rd place', lost: true }], true);
+      }
       return '<h2>Top 8</h2><p class="mute">One loss and a team is out.' + (me ? ' For the final, enter the number of games won, for example 2 and 1.' : '') + '</p>' +
         lane('Quarterfinals to final', '', S.matches.filter(function (m) { return m.pool === 'TOP'; }), [], [{ m: match('FINAL'), t: 'Champion' }, { m: match('THIRD'), t: '3rd place' }]);
     },
@@ -688,7 +697,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     },
     setup: function () {
       var c = S.settings, f = function (id, label, note, attrs) { return '<label class="f">' + label + '<span>' + note + '</span><input id="set-' + id + '" value="' + esc(c[id] == null ? '' : c[id]) + '" ' + attrs + '></label>'; };
-      return '<section class="panel" id="day"><h2>Courts and schedule</h2><div class="fields">' + pickList('Courts', 'Courts we can use', 'The rounds and courts are arranged again for you', ['4', '3', '2'], ' courts') + f('StartTime', 'Planned start', 'For the plan below', 'type="time"') + f('EndTime', 'Planned finish', 'We warn you when the plan ends later', 'type="time"') + f('MinutesPerMatch', 'Minutes per pool round', 'Playing, warm-up and calling. Leave blank for automatic', 'inputmode="numeric"') +
+      return '<section class="panel" id="day"><h2>Courts and schedule</h2><div class="fields">' + pickList('Courts', 'Courts we can use', 'The rounds and courts are arranged again for you', ['4', '3', '2'], ' courts') + pickList('Top8Format', 'Top 8 format', 'Two losses = every team gets a second chance, but it takes longer', ['Two losses', 'One loss'], ' and out') + f('StartTime', 'Planned start', 'For the plan below', 'type="time"') + f('EndTime', 'Planned finish', 'We warn you when the plan ends later', 'type="time"') + f('MinutesPerMatch', 'Minutes per pool round', 'Playing, warm-up and calling. Leave blank for automatic', 'inputmode="numeric"') +
         '</div><p class="note" id="plan" hidden></p><button class="main" type="button" data-settings="1">Save courts and schedule</button></section><section class="panel"><div class="top"><div><h2>Team names</h2><p class="mute">One team in each row, ' + S.limits[0] + ' to ' + S.limits[1] + ' teams. Press Enter to go to the next row.</p></div><b id="count"></b></div><div class="teams" id="teams">' + teamRows().map(function (t, i) {
           var at = t.id && team(t.id) ? team(t.id).slot : '';
           return '<div class="trow"><span class="num">' + (i + 1) + '</span><input id="tn-' + i + '" data-tn="' + i + '" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Team name" aria-label="Team ' + (i + 1) + '" value="' + esc(t.name) + '"><span class="at">' + esc(at) + '</span><button type="button" class="x" data-rm="' + i + '" aria-label="Remove row ' + (i + 1) + '">Remove</button></div>';
@@ -699,11 +708,11 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     }
   };
   function standing(id, ms) {
-    var f = match('FINAL'), p = match('THIRD'), m = ms.filter(function (x) { return x.status !== 'Completed'; })[0], other = m && (m.teamA === id ? 'B' : 'A');
+    var f = match('FINAL'), m = ms.filter(function (x) { return x.status !== 'Completed'; })[0], other = m && (m.teamA === id ? 'B' : 'A');
     if (f.winner === id) return 'Champion!';
     if (f.loser === id) return '2nd place';
-    if (p.winner === id) return '3rd place';
-    if (p.loser === id) return '4th place';
+    if (third() === id) return '3rd place';
+    if (third(true) === id) return '4th place';
     if (m) return (warming(m) ? 'Warming up now: ' : m.status === 'Ongoing' ? 'Playing now: ' : 'Next: ') + full(m) + ', Court ' + m.court + ', against ' + (m['team' + other] ? name(m['team' + other]) : 'the ' + from(m, m['from' + other]).replace(/^[WL]/, function (c) { return c.toLowerCase(); })) + '.' + (m.status === 'Upcoming' && m.startAt ? ' You are called. Please go to your court.' : '');
     return ms.length ? 'Out of the tournament. Thank you for playing!' : 'Waiting for the draw.';
   }
@@ -734,7 +743,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     var courts = +setting('Courts') || 4, big = Math.ceil(n / 4), count = 2 * n - 12;
     var hm = /^\d\d:\d\d$/.test(setting('StartTime')) ? setting('StartTime').split(':') : [14, 0], end = /^\d\d:\d\d$/.test(setting('EndTime')) ? setting('EndTime').split(':') : [20, 0];
     var from = +hm[0] * 60 + +hm[1], limit = +end[0] * 60 + +end[1], at = function (t) { t = (from + t) % 1440; return (Math.floor(t / 60) % 12 || 12) + ':' + ('0' + t % 60).slice(-2) + (t < 720 ? ' AM' : ' PM'); };
-    var day = function (c) { var r = Math.max(2 * big - 3, Math.ceil(count / c)), g = +setting('MinutesPerMatch') || 25; return { rounds: r, gap: g, pools: r * g, end: r * g + 110 + 30 * Math.ceil(4 / c), top: 110 + 30 * Math.ceil(4 / c) }; };
+    var day = function (c) { var r = Math.max(2 * big - 3, Math.ceil(count / c)), g = +setting('MinutesPerMatch') || 25; var top = setting('Top8Format') === 'One loss' ? 110 + 30 * Math.ceil(4 / c) : 80 + 30 * ({ 4: 5, 3: 6 }[c] || 7); return { rounds: r, gap: g, pools: r * g, end: r * g + top, top: top }; };
     var d = day(courts), late = from + d.end - limit, fit = Math.floor((limit - from - d.top) / d.rounds);
     var h = '<b>' + n + ' teams on ' + courts + ' courts.</b> 4 pools of ' + (n % 4 ? Math.floor(n / 4) + ' or ' + big : big) + ' teams. ' + count + ' pool matches in ' + d.rounds + ' rounds, one round every ' + d.gap + ' minutes. Pools from ' + at(0) + ' to about ' + at(d.pools) + '. The final ends around <b>' + at(d.end) + '</b>.';
     if (late > 0) h += '<br><b class="late">This is ' + (late >= 60 ? Math.floor(late / 60) + ' h ' : '') + (late % 60 ? late % 60 + ' min ' : '') + 'after our planned finish.</b> ' + (fit >= 15 && fit < d.gap ? 'To fit, set Minutes per match to ' + fit + ', or start at ' + at(-late + 1440) + '.' : 'To fit, start at ' + at(-late + 1440) + (courts < 4 ? ', or use more courts' : '') + '.');
@@ -745,7 +754,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     return '<p class="note"><b>' + n + ' teams:</b> cut slips 1 to ' + n + ' (' + ['A', 'B', 'C', 'D'].map(function (p, i) { return p + '1 to ' + p + size[i]; }).join(', ') + '). ' + (bye.length ? '<b>BYE:</b> ' + bye.join(', ') + '.' : '<b>No BYE.</b>') + '</p>';
   }
   function fill(at, names) { var l = teamRows().slice(); names.forEach(function (x, i) { l[at + i] = { id: l[at + i] ? l[at + i].id : '', name: x }; }); setRows(l.slice(0, S.limits[1])); render(); }
-  function rank(r) { return { QF: 100, Q2: 101, Q3: 102, SF: 103, F: 104 }[r] || +r.slice(1); }
+  function rank(r) { return { QF: 100, Q2: 101, Q3: 102, SF: 103, F: 104 }[r] || (r[0] === 'T' ? 100 : 0) + +r.slice(1); }
 
   function render() {
     if (!S) return;
@@ -886,7 +895,7 @@ body.saving main button:not([data-tab]) { opacity:.55; }
     var newRound = current(null, a) !== current(null, b);
     won.forEach(function (m) {
       var last = m.id === 'FINAL', hi = Math.max(m.scoreA, m.scoreB), lo = Math.min(m.scoreA, m.scoreB);
-      banners.push({ kind: last ? 'champion' : 'win', small: last ? 'Champion' : full(m) + ' winner', big: name(m.winner), note: hi + ' - ' + lo + (last ? '' : m.id === 'THIRD' ? '   3rd place' : '   Advances to ' + short(m, true).replace('QF', 'Quarterfinal').replace('SF', 'Semifinal')) });
+      banners.push({ kind: last ? 'champion' : 'win', small: last ? 'Champion' : full(m) + ' winner', big: name(m.winner), note: hi + ' - ' + lo + (last ? '' : m.id === 'THIRD' ? '   3rd place' : '   Advances to ' + short(m, true).replace('QF', 'Quarterfinal').replace('SF', 'Semifinal').replace(m.pool === 'TOP' ? /^Match/ : '#', 'Top 8 Match')) });
     });
     if (banners.length > 8) banners = banners.slice(-8);
     var mark = function (id, c) { var e = document.getElementById(id); if (e) e.classList.add(c); };
