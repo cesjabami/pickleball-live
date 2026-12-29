@@ -4,7 +4,7 @@
   <base target="_top">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pickleball Tournament</title>
+  <title>Share It Bistro Pickleball Community Tournament</title>
   <meta name="description" content="Live matches, scores and brackets.">
   <meta name="theme-color" content="#061826">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e8f03c'/%3E%3Cg fill='%23061826'%3E%3Ccircle cx='16' cy='8' r='2.4'/%3E%3Ccircle cx='8.5' cy='13.5' r='2.4'/%3E%3Ccircle cx='23.5' cy='13.5' r='2.4'/%3E%3Ccircle cx='11.5' cy='22' r='2.4'/%3E%3Ccircle cx='20.5' cy='22' r='2.4'/%3E%3C/g%3E%3C/svg%3E">
@@ -279,7 +279,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
 <body data-mode="watch" data-url="">
   <header>
     <div class="bar">
-      <h1><i class="ball" aria-hidden="true"></i><span id="title">Pickleball Tournament</span></h1>
+      <h1><i class="ball" aria-hidden="true"></i><span id="title">Share It Bistro Pickleball Community Tournament</span></h1>
       <div id="who"></div>
     </div>
     <nav id="tabs" aria-label="Sections"></nav>
@@ -319,7 +319,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   var $ = function (s) { return document.querySelector(s); };
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
   var S = null, me = remember('me') || null, tab = 'live';
-  var display = document.body.dataset.mode === 'display', watch = document.body.dataset.mode === 'watch', only = display || watch, page = 0, half = 0, paused = false, turn = 0, member = null;
+  var display = document.body.dataset.mode === 'display', watch = document.body.dataset.mode === 'watch', only = display || watch, page = 0, half = 0, paused = false, member = null;
   if (only) me = null; else tab = remember('tab') || 'live'; // the TV and the spectator page never use a sign-in
   var drafts = {}, picked = null, drag = null, waiting = false, writes = 0, busy = false, timer = 0, toastTimer = 0;
 
@@ -363,7 +363,10 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     var before = S;
     S = state;
     Object.keys(drafts).forEach(function (id) { var m = match(id); if (!m || m.teamA + m.teamB !== drafts[id].teams) delete drafts[id]; });
-    if (drag) waiting = true; else { render(); if (!before) (state.moments || []).forEach(function (x) { seenN = Math.max(seenN, x.n); }); else if (only) { if (Date.now() - fresh < 45000) celebrate(before, state); moments(before); } if (!display && before) flash(before, state); } }
+    if (state.settings.TournamentName === 'Pickleball Tournament') state.settings.TournamentName = 'Share It Bistro Pickleball Community Tournament';
+    var news = (state.moments || []).reduce(function (n, x) { return Math.max(n, x.n); }, 0), moved = false;
+    if (display || watch) { if (news !== base) { base = news; if (before) held = Math.min(held, touched + 6000); } moved = autoTab(true); }
+    if (drag) waiting = true; else { if (display) renderDisplay(moved); else { render(); if (moved) slideIn(); } if (!before) (state.moments || []).forEach(function (x) { seenN = Math.max(seenN, x.n); }); else if (only) { if (Date.now() - fresh < 45000) celebrate(before, state); moments(before); } if (!display && before) flash(before, state); } }
   /* Calls and starts. The server lists the latest ones, and every player screen shows each of them once. */
   var seenN = 0;
   function moments(before) {
@@ -371,7 +374,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     (S.moments || []).forEach(function (x) {
       if (x.n <= seenN) return; seenN = x.n;
       var list = S.matches.filter(function (m) { return x.ids.indexOf(m.id) >= 0; }); if (!list.length || clock() - x.n > 60000) return;
-      if (tv() && page) { page = half = 0; renderDisplay(true); rotate(); }
+      if (x.k === 'score') return;
       if (x.k === 'call') {
         banners.push({ kind: 'call', small: 'Players, please go to your court', big: list.every(function (m) { return m.round === list[0].round; }) && (list.length > 1 || !list[0].no) ? roundName(list[0].round) : full(list[0]), note: list.length === 1 ? name(list[0].teamA) + ' vs ' + name(list[0].teamB) : list.map(place).join('   ') });
         if (sounds()) chime(audio, audio.currentTime + 0.02);
@@ -737,14 +740,35 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     if (live) f.style.width = Math.floor(wide / z) + 'px'; // the courts use the full width
     f.style.marginTop = Math.max(0, Math.floor((high - f.offsetHeight * z) / 2 / z)) + 'px';
   }
-  function rotate() { // the live page stays longer than the brackets
-    clearTimeout(turn);
-    if (!display || paused || !tv()) return;
-    turn = setTimeout(function () {
-      if (S && S.matches.length && !document.hidden && !hold && !banners.length && !$('#fx').firstChild) { step(1); renderDisplay(true); }
-      rotate();
-    }, page ? 12000 : 20000);
+  /* Every player screen works out its tab from the server's clock, so they all change together.
+     After a call, warm-up, start or saved score: Courts Now. After a quiet while: one tab after the other. */
+  var base = 0, held = watch ? Date.now() + 30000 : 0, touched = 0, QUIET = 30000; // a phone that just scanned the code stays on Courts Now first, to choose a team
+  function due() {
+    var steps = ['A', 'B', 'C', 'D'].map(function (k) { return [k, deep() ? 24000 : 12000]; }).concat([['top', 12000]], code() ? [['scan', 12000]] : [], [['live', 20000]]);
+    var t = clock() - base - (base ? QUIET : 0), all = steps.reduce(function (n, x) { return n + x[1]; }, 0), i = 0;
+    if (t < 0 || !current()) return { k: 'live', h: 0 };
+    for (t %= all; t >= steps[i][1]; i++) t -= steps[i][1];
+    return { k: steps[i][0], h: steps[i][1] === 24000 && t >= 12000 ? 1 : 0 };
   }
+  function autoTab(quiet) { // quiet = only choose the tab, because the page is drawn right after
+    if (!(display || watch) || !S || !S.matches.length || paused || document.hidden || Date.now() < held) return false;
+    var to = due(), a = document.activeElement;
+    if (to.k !== 'live' && (banners.length || $('#fx').firstChild)) return false;
+    if (watch && ($('#box').open || (a && a.tagName === 'SELECT'))) return false;
+    if (display) {
+      var at = pages().map(function (x) { return x[0]; }).indexOf(to.k), h = tv() ? to.h : 0;
+      if (at < 0 || (at === page && h === half)) return false;
+      page = at; half = h; if (!quiet) renderDisplay(true);
+    } else {
+      if (tab === to.k) return false;
+      tab = to.k; if (!quiet) { render(); slideIn(); }
+    }
+    return true;
+  }
+  function slideIn() { var v = $('#view'); v.classList.remove('fresh', 'enter'); void v.offsetWidth; v.classList.add('enter'); window.scrollTo(0, 0); }
+  function hold1(ms) { touched = Date.now(); held = touched + ms; } // someone is looking around: wait before moving on
+  if (watch) ['pointerdown', 'touchmove', 'wheel'].forEach(function (n) { document.addEventListener(n, function (e) { if (!(e.target.closest && e.target.closest('#snd'))) hold1(60000); }, { passive: true }); });
+  setInterval(autoTab.bind(null, false), 300);
 
   /* ---------- Player display: moments ---------- */
   var banners = [], showing = 0, shown = null;
@@ -763,7 +787,6 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
       banners.push({ kind: last ? 'champion' : 'win', small: last ? 'Champion' : full(m) + ' winner', big: name(m.winner), note: hi + ' - ' + lo + (last ? '' : m.id === 'THIRD' ? '   3rd place' : '   Advances to ' + short(m, true).replace('QF', 'Quarterfinal').replace('SF', 'Semifinal')) });
     });
     if (banners.length > 8) banners = banners.slice(-8);
-    if (tv() && page && (won.length || newRound || points.length)) { page = half = 0; renderDisplay(true); rotate(); }
     var mark = function (id, c) { var e = document.getElementById(id); if (e) e.classList.add(c); };
     points.forEach(function (p) { mark('s-' + p, 'pop'); });
     won.forEach(function (m) { mark('m-' + m.id, 'won'); });
@@ -981,7 +1004,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   if (watch) document.addEventListener('pointerdown', function () { if (showing) { clearFx(); banners = []; } }); // a tap closes the message
   function showDisplay(on) {
     display = on; unmark(); drafts = on ? {} : drafts;
-    if (on) { member = me; me = null; page = 0; paused = false; rotate(); } else { me = member; clearTimeout(turn); clearTimeout(showing); showing = 0; shown = null; banners = []; $('#fx').innerHTML = ''; document.body.classList.remove('display'); theme(false); hold = false; if (audio) { audio.close(); audio = null; } }
+    if (on) { member = me; me = null; page = 0; held = 0; paused = false; } else { me = member; clearTimeout(showing); showing = 0; shown = null; banners = []; $('#fx').innerHTML = ''; document.body.classList.remove('display'); theme(false); hold = false; if (audio) { audio.close(); audio = null; } }
     render(); window.scrollTo(0, 0); poll();
   }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (display) fit(); });
@@ -1152,7 +1175,7 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
     else if (d.share) shareDialog();
     else if (d.copy) { var c = $('#' + d.copy); c.focus(); c.select(); t.textContent = document.execCommand('copy') ? 'Copied' : 'Press Ctrl+C'; }
     else if (d.hide) showDisplay(false);
-    else if (d.page) { page = +d.page; half = 0; renderDisplay(true); rotate(); }
+    else if (d.page) { page = +d.page; half = 0; hold1(45000); renderDisplay(true); }
     else if (d.reset) resetDialog();
     else if (d.callround) callNow({ round: d.callround });
     else if (d.warm) change('startRound', d.warm, null, true);
@@ -1197,14 +1220,14 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.dataset && e.target.dataset.tn) { var nx = document.getElementById('tn-' + (+e.target.dataset.tn + 1)); if (nx) nx.focus(); }
     if (display && !e.target.closest('input')) { // for the person running the TV
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { step(e.key === 'ArrowRight' ? 1 : -1); renderDisplay(true); rotate(); }
-      if (e.key === ' ') { e.preventDefault(); paused = !paused; rotate(); }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { step(e.key === 'ArrowRight' ? 1 : -1); renderDisplay(true); hold1(45000); }
+      if (e.key === ' ') { e.preventDefault(); paused = !paused; }
       if (e.key === 'Escape' && !only) showDisplay(false);
     }
     if (e.key === 'Escape') { unmark(); if (drag) end(); }
     if (e.key === 'Enter' && e.target.dataset && e.target.dataset.score) save(match(e.target.dataset.score));
   });
-  var rz; window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { if (display) { render(); rotate(); } else if (!drag && window.innerWidth !== render.width) render(); }, 150); });
+  var rz; window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { if (display) render(); else if (!drag && window.innerWidth !== render.width) render(); }, 150); });
 
   /* ---------- Drag and drop (mouse, touch and pen) ---------- */
   function source(el) { return { team: el.dataset.drag, match: el.dataset.match || '', slot: el.dataset.slot || '' }; }
@@ -1271,7 +1294,6 @@ nav { position:relative; isolation:isolate; } nav::after { content:""; position:
   document.addEventListener('pointercancel', end);
   function stopClick(e) { e.stopPropagation(); e.preventDefault(); }
 
-  if (display) rotate();
   poll();
 })();
 </script>
